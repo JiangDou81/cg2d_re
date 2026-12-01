@@ -8,6 +8,8 @@
 #include <limits>
 #include <cerrno>
 #include <cstdlib>
+#include <string>
+#include <process.h>
 
 namespace cg::script {
 namespace lua_io_detail {
@@ -79,13 +81,31 @@ static bool WriteFileData(const std::filesystem::path& path, const char* data, s
     if (len > static_cast<size_t>(std::numeric_limits<std::streamsize>::max())) {
         return false;
     }
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) {
+    // 先写同目录临时文件再整体替换，其他进程读取时只会见到旧或新的完整内容。
+    // 临时名带进程号，多个客户端写同目录互不干扰；替换失败（如目标被独占打开）时删除临时文件并返回失败。
+    std::filesystem::path temp = path;
+    temp += L"." + std::to_wstring(_getpid()) + L".tmp";
+    {
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+        if (!file) {
+            return false;
+        }
+        file.write(data, static_cast<std::streamsize>(len));
+        file.close();
+        if (file.fail()) {
+            std::error_code ignored;
+            std::filesystem::remove(temp, ignored);
+            return false;
+        }
+    }
+    std::error_code ec;
+    std::filesystem::rename(temp, path, ec);
+    if (ec) {
+        std::error_code ignored;
+        std::filesystem::remove(temp, ignored);
         return false;
     }
-    file.write(data, static_cast<std::streamsize>(len));
-    file.close();
-    return !file.fail();
+    return true;
 }
 
 static bool IsTrueText(const std::string& text) {
