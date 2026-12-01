@@ -6,6 +6,7 @@
 #include "../world/BattleState.hpp"
 #include "../world/PlayerState.hpp"
 #include "../world/WorldMapState.hpp"
+#include "cg/scene/login/LoginRequest.hpp"
 
 namespace cg::script {
 
@@ -48,6 +49,8 @@ static int ReadItem(lua_State* L, int index, std::string_view key)
 }
 static int ReadPlayer(lua_State* L, std::string_view key, bool allItems)
 {
+    // 职业名存于技能记录而非玩家主记录，先于主记录解引用读取。
+    if (key == "jobName") { Push(L, GetLuaConnection(L).Owner().WorldScene().playerSkills.jobName); return 1; }
     auto& p = (*GetLuaConnection(L).Owner().WorldScene().player);
     if (key == "tribeType") { Push(L, p.value00); return 1; }
     if (key == "lv") { Push(L, p.level); return 1; }
@@ -302,6 +305,21 @@ static int PlayerIndex(lua_State* L)
     if (!key) { lua_pushnil(L); return 1; }
     return ReadPlayer(L, key, true);
 }
+// Client 全局只读表，提供当前连接实际登录的账号、角色槽与场景；不暴露密码。
+// account 为 GBK；charSlot 为进入世界所用槽 0/1；inWorld 表示玩家主记录已建立，可安全读取 Player。
+static int ClientIndex(lua_State* L)
+{
+    const char* key = lua_tostring(L, 2);
+    if (!key) { lua_pushnil(L); return 1; }
+    auto& connection = GetLuaConnection(L);
+    const std::string_view name(key);
+    if (name == "account") { Push(L, connection.LoginRequests().account); return 1; }
+    if (name == "charSlot") { Push(L, connection.LoginRequests().selectedCharacterIndex); return 1; }
+    if (name == "sceneType") { Push(L, connection.Owner().WorldScene().sceneType); return 1; }
+    if (name == "sceneState") { Push(L, connection.Owner().WorldScene().sceneState); return 1; }
+    if (name == "inWorld") { Push(L, connection.Owner().WorldScene().player != nullptr); return 1; }
+    lua_pushnil(L); return 1;
+}
 static int DataToString(lua_State* L)
 {
     const int kind = static_cast<int>(lua_tointeger(L, lua_upvalueindex(1)));
@@ -320,5 +338,8 @@ void RegisterLuaData(lua_State* L)
     lua_newtable(L); lua_newtable(L);
     lua_pushcfunction(L, SafeLuaCall<PlayerIndex>); lua_setfield(L, -2, "__index");
     lua_setmetatable(L, -2); lua_setglobal(L, "Player");
+    lua_newtable(L); lua_newtable(L);
+    lua_pushcfunction(L, SafeLuaCall<ClientIndex>); lua_setfield(L, -2, "__index");
+    lua_setmetatable(L, -2); lua_setglobal(L, "Client");
 }
 } // namespace cg::script
