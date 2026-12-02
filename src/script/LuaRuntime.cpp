@@ -9,6 +9,8 @@
 
 namespace cg::script {
 
+void RegLuaTweaks(lua_State* L); // personal-tweaks: src/script/LuaTweaks.cpp
+
 static std::uint8_t connectionRegistryKey;
 
 lua_State* GetLuaState(session::ClientSession& session) { return session.Lua().uiState; }
@@ -42,6 +44,7 @@ static lua_State* CreateState(session::ClientSession& session)
     luaopen_math(L);
     lua_settop(L, 0);
     RegisterLuaData(L);
+    RegLuaTweaks(L); // personal-tweaks
     return L;
 }
 

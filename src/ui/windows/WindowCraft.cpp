@@ -1,5 +1,6 @@
 #include "cg/session/ClientSession.hpp"
 #include "cg/network/CgConnection.hpp"
+#include "cg/tweaks/ClientTweaks.hpp"
 #include "cg/core/LegacyNoOp.hpp"
 #include "cg/scene/character_select/CharacterSelectScene.hpp"
 #include "cg/render/GraphicPendingQueue.hpp"
@@ -445,6 +446,8 @@ static WindowAnimationData* WindowCraft_FinishWait(session::ClientSession& sessi
         duration = static_cast<std::uint32_t>(craft.deadline) * kSkillCrystalRates57D7B4[crystalLevel] / 100u;
         craft.deadline = duration;
     }
+    duration = tweaks::ScaleCraftDuration(duration); // personal-tweaks
+    craft.deadline = duration;
     static_cast<void>(session.Connection().SendCraftDuration(static_cast<std::int32_t>(duration / 1000u)));
     const std::uint64_t tick = platform::ReadTickCount64();
     craft.deadline = craft.deadline + tick;
