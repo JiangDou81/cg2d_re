@@ -68,6 +68,7 @@
 #include <cstdlib> // 原CRT接口：0x0053C649、0x0053C654、0x0053BFC0、0x0053BEC0、0x0053BE40；原参数／返回合同由直接调用承接。
 #include <cstring>
 #include <new>
+#include "cg/tweaks/ClientTweaks.hpp" // personal-tweaks
 #include <optional>
 #include <string>
 #include <utility>
@@ -3661,6 +3662,7 @@ void DrawBattleScene_43CBB0(session::ClientSession& session)
     auto& uiFrame = session.UiFrame();
     auto& inputs = session.UiFrame().native.inputs;
     auto& battleScene = session.WorldScene().battle;
+    tweaks::AdvanceBattleAnimation(session); // personal-tweaks
     std::int32_t state = session.WorldScene().sceneState;
     if (static_cast<std::uint32_t>(state) >= 2U
         && static_cast<std::uint32_t>(state) <= 6U

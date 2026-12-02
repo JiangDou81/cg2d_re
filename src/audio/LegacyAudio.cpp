@@ -1,6 +1,7 @@
 #include "../scene/login/LoginSavedState.hpp"
 #include "cg/audio/LegacyAudio.hpp"
 #include "cg/audio/FileBgm.hpp"
+#include "cg/tweaks/ClientTweaks.hpp" // personal-tweaks
 
 #include "../scene/login/LoginStateDependencies.hpp"
 #include "../network/NetworkDispatchDependencies.hpp"
@@ -675,6 +676,7 @@ std::int32_t __cdecl PlaySe_52C450(
     if (cg::session::GetClientHost().CurrentSession() != &session) {
         return 0;
     }
+    if (tweaks::MuteBattleSoundEffect(session)) return 0; // personal-tweaks
     gLastSeNo58D4FC = seNo;
     if (gAudioDisabled_10507D4 != 0 || platform::gEnableSound == 0
         || seNo < 0 || seNo > 500 || !gSdlAudioBackend.IsOpen()) {
