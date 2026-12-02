@@ -3461,6 +3461,7 @@ static WindowAnimationData* WindowCraft_ShowRecipeResult(session::ClientSession&
         last = WindowCraft_ConfigurePreviews_47D220(window, 3, 5, 0, 10, 5);
     }
     craft.selectionMode = 2;
+    tweaks::OnCraftResult(session); // personal-tweaks
     return last;
 }
 

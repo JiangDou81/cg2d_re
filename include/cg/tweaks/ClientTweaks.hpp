@@ -58,6 +58,9 @@ bool MuteBattleSoundEffect(session::ClientSession& session) noexcept;
 // opens for a recipe and when 执行/继续 resets it for the next item. Calls the Lua function
 // stored in `Tweaks.OnCraftReady` (if any) in the session's UI Lua state.
 void OnCraftRecipeReady(session::ClientSession& session);
+// Called when the craft window shows a craft result (before 执行/继续 starts the next one).
+// Calls the Lua function stored in `Tweaks.OnCraftResult` (if any).
+void OnCraftResult(session::ClientSession& session);
 
 struct CraftRecipeMaterial {
     int itemId = -1;
