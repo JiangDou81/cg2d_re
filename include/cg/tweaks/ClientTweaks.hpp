@@ -51,4 +51,27 @@ void AdvanceBattleAnimation(session::ClientSession& session);
 // true: PlaySe should stay silent for this session (Skip mode during battle playback).
 bool MuteBattleSoundEffect(session::ClientSession& session) noexcept;
 
+// Craft window material auto-pick (src/tweaks/CraftTweaks.cpp). The picking policy lives in
+// Lua (luaUI/modules/tweaks.lua); C++ only reports the recipe and performs single selections.
+//
+// Called at the end of the craft window's recipe-mode initialization, i.e. when the window
+// opens for a recipe and when 执行/继续 resets it for the next item. Calls the Lua function
+// stored in `Tweaks.OnCraftReady` (if any) in the session's UI Lua state.
+void OnCraftRecipeReady(session::ClientSession& session);
+
+struct CraftRecipeMaterial {
+    int itemId = -1;
+    int count = 0;
+    bool selected = false; // a bag item is already placed for this material
+};
+
+// true when the craft window is open in recipe mode; fills skillId and the five material
+// rows (itemId < 0: unused row).
+bool ReadCraftRecipe(session::ClientSession& session, int& skillId, CraftRecipeMaterial (&materials)[5]);
+
+// Places the bag item at `position` (0..19) into the first free material slot, with the
+// same checks and state changes as double-clicking it in the craft window. Recipe materials
+// only (no gems). Returns the material row it fills (0..4), or -1 if it was rejected.
+int SelectCraftMaterial(session::ClientSession& session, int position);
+
 } // namespace cg::tweaks

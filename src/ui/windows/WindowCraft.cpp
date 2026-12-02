@@ -1351,6 +1351,7 @@ static WindowAnimationData* WindowCraft_InitializeRecipe(session::ClientSession&
         window, 4, 3, 5, kCraftPreviewOffsetX57D7D0, kCraftPreviewOffsetY57D7D2));
     WindowAnimationData* const result = WindowCraft_ConfigurePreviews_47D220(window, 3, 5, 1, 0, 5);
     craft.selectionMode = 0;
+    tweaks::OnCraftRecipeReady(session); // personal-tweaks
     return result;
 }
 
