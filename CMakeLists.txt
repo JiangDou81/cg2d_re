@@ -155,6 +155,7 @@ set(cg2d_re_startup_sources
     src/script/LuaConstants.cpp
     src/script/LuaTweaks.cpp
     src/tweaks/ClientTweaks.cpp
+    src/tweaks/CombatTweaks.cpp
     src/script/AutoBattle.cpp
     src/script/BigMapSurface.cpp
     src/script/Copilot.cpp
