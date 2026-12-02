@@ -1,6 +1,7 @@
 #include "cg/network/CgConnection.hpp"
 #include "cg/session/ClientSession.hpp"
 #include "cg/session/ClientHost.hpp"
+#include "cg/tweaks/ClientTweaks.hpp"
 #include "cg/core/LegacyNoOp.hpp"
 #include "../scene/login/LoginSavedState.hpp"
 #include "cg/render/Font.hpp"
@@ -383,6 +384,7 @@ std::int32_t ProcessSceneTransitionEffect_51FDE0(
         scene.frameBackgroundMode = 0;
         return 1;
     }
+    if (tweaks::NoSceneFade()) scene.skipTransitionPixels = true; // personal-tweaks
     const bool completeImmediately = scene.skipTransitionPixels
         || cg::session::GetClientHost().CurrentSession() != &session;
     scene.skipTransitionPixels = false;

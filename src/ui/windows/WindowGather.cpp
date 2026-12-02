@@ -1,5 +1,6 @@
 #include "cg/session/ClientSession.hpp"
 #include "cg/network/CgConnection.hpp"
+#include "cg/tweaks/ClientTweaks.hpp"
 #include "cg/render/GraphicPendingQueue.hpp"
 #include "cg/scene/character_select/CharacterSelectScene.hpp"
 #include "../WindowRuntimeInternal.hpp"
@@ -290,6 +291,7 @@ static WindowAnimationData* WindowGather_InitializeAction(session::ClientSession
     if (skillOperation.sendMode != 0) {
         duration = duration * kSkillCrystalRates57D7B4[gather.crystalLevel] / 100u;
     }
+    duration = tweaks::ScaleGatherDuration(duration); // personal-tweaks
     const std::uint64_t deadline = duration + tick;
     skillOperation.previewTick = tick;
     gather.deadline = deadline;
