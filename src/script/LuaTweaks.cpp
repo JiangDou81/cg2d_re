@@ -22,6 +22,11 @@
 //                            (rows with an item only), or nil when no recipe window is open
 //   Tweaks.CraftSelect(i) -> material row (1..5) the item went into, or nil if rejected.
 //                            `i` is the Player.items index of a bag item (9..28).
+//   Tweaks.OnCraftResult = function() ... end
+//                           called when the craft window shows a craft result
+//   Tweaks.MoveItem(from, to) -> true if sent. Moves a whole bag stack onto another bag slot
+//                            (Player.items indices 9..28), like dragging it in the bag: the
+//                            server merges equal stacks, swaps others, moves into empty slots.
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
@@ -125,6 +130,21 @@ static int TweaksCraftRecipe(lua_State* L)
     return 1;
 }
 
+static int TweaksMoveItem(lua_State* L)
+{
+    const int from = static_cast<int>(luaL_checkinteger(L, 1));
+    const int to = static_cast<int>(luaL_checkinteger(L, 2));
+    constexpr int kBagFirst = 9;
+    constexpr int kBagLast = 28;
+    if (from < kBagFirst || from > kBagLast || to < kBagFirst || to > kBagLast || from == to) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto result = GetLuaConnection(L).MoveItemStackRequest(from - 1, to - 1, -1);
+    lua_pushboolean(L, result == network::SendResult::Queued);
+    return 1;
+}
+
 static int TweaksCraftSelect(lua_State* L)
 {
     const int index = static_cast<int>(luaL_checkinteger(L, 1));
@@ -148,6 +168,8 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "CraftRecipe");
     lua_pushcfunction(L, SafeLuaCall<TweaksCraftSelect>);
     lua_setfield(L, -2, "CraftSelect");
+    lua_pushcfunction(L, SafeLuaCall<TweaksMoveItem>);
+    lua_setfield(L, -2, "MoveItem");
     lua_setglobal(L, "Tweaks");
 }
 
@@ -155,7 +177,10 @@ void RegLuaTweaks(lua_State* L)
 
 namespace cg::tweaks {
 
-void OnCraftRecipeReady(session::ClientSession& session)
+namespace {
+
+// Calls the Lua function stored in Tweaks[field] in the session's UI Lua state, if any.
+void CallTweaksHook(session::ClientSession& session, const char* const field)
 {
     lua_State* const L = script::GetLuaState(session);
     if (L == nullptr || script::IsLuaShuttingDown(L)) {
@@ -164,12 +189,24 @@ void OnCraftRecipeReady(session::ClientSession& session)
     const int top = lua_gettop(L);
     lua_getglobal(L, "Tweaks");
     if (lua_istable(L, -1)) {
-        lua_getfield(L, -1, "OnCraftReady");
+        lua_getfield(L, -1, field);
         if (lua_isfunction(L, -1) && lua_pcall(L, 0, 0, 0) != 0) {
-            m_log_iw(L"[LUA] Tweaks.OnCraftReady error: %hs\n", lua_tostring(L, -1));
+            m_log_iw(L"[LUA] Tweaks.%hs error: %hs\n", field, lua_tostring(L, -1));
         }
     }
     lua_settop(L, top);
+}
+
+} // namespace
+
+void OnCraftRecipeReady(session::ClientSession& session)
+{
+    CallTweaksHook(session, "OnCraftReady");
+}
+
+void OnCraftResult(session::ClientSession& session)
+{
+    CallTweaksHook(session, "OnCraftResult");
 }
 
 } // namespace cg::tweaks
