@@ -55,9 +55,13 @@ int InitializeWindow(session::ClientSession& session)
     const DWORD style = 0x00CA0000;
     RECT rect;
     SetWindowedDesktopColor();
-    SetRect(&rect, 0, 0, gWindowWidth, gWindowHeight);
-    AdjustSessionWindowRect(rect, gLegacyWindow != 0
-        ? GetDpiForWindow(reinterpret_cast<HWND>(gLegacyWindow)) : GetDpiForSystem());
+    const HWND existing = reinterpret_cast<HWND>(gLegacyWindow);
+    const UINT dpi = existing != nullptr ? GetDpiForWindow(existing) : GetDpiForSystem();
+    const SIZE game = UpdateSessionGameSize(existing != nullptr
+        ? MonitorFromWindow(existing, MONITOR_DEFAULTTONEAREST)
+        : MonitorFromPoint(POINT {gStartX, gStartY}, MONITOR_DEFAULTTONEAREST), dpi);
+    SetRect(&rect, 0, 0, game.cx, game.cy);
+    AdjustSessionWindowRect(rect, dpi);
 
     if (gLegacyWindow) {
         // GWL_STYLE 的值仍是 32 位 LONG，不是需要 Ptr 宽化的窗口指针字段。
@@ -73,6 +77,15 @@ int InitializeWindow(session::ClientSession& session)
             gStartX, gStartY, rect.right - rect.left, rect.bottom - rect.top,
             nullptr, nullptr, reinterpret_cast<HINSTANCE>(gInstance), nullptr);
         gLegacyWindow = reinterpret_cast<std::uintptr_t>(window);
+        // 创建在另一 DPI 的屏幕上时，按窗口实际 DPI 和所在屏幕重算尺寸。
+        const UINT windowDpi = window != nullptr ? GetDpiForWindow(window) : dpi;
+        if (windowDpi != dpi) {
+            const SIZE actual = UpdateSessionGameSize(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), windowDpi);
+            SetRect(&rect, 0, 0, actual.cx, actual.cy);
+            AdjustSessionWindowRect(rect, windowDpi);
+            SetWindowPos(window, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
     }
 
     // 原 0x466B56 的公共尾部；已有窗口也必须再次 ShowWindow。
@@ -559,6 +572,39 @@ RECT SessionGameRect(HWND window) noexcept
     return {-margins.left, -margins.top, client.right - margins.right, client.bottom - margins.bottom};
 }
 
+static SIZE gSessionGameSize {};
+
+SIZE UpdateSessionGameSize(HMONITOR monitor, const UINT dpi) noexcept
+{
+    SIZE size {MulDiv(gWindowWidth, static_cast<int>(dpi), USER_DEFAULT_SCREEN_DPI),
+        MulDiv(gWindowHeight, static_cast<int>(dpi), USER_DEFAULT_SCREEN_DPI)};
+    MONITORINFO info {sizeof(info)};
+    if (monitor != nullptr && GetMonitorInfoW(monitor, &info)) {
+        RECT frame {};
+        AdjustSessionWindowRect(frame, dpi);
+        const LONG width = info.rcWork.right - info.rcWork.left - (frame.right - frame.left);
+        const LONG height = info.rcWork.bottom - info.rcWork.top - (frame.bottom - frame.top);
+        if (size.cx > width || size.cy > height) {
+            // 保持原宽高比，由较紧的一边决定比例。
+            if (static_cast<LONGLONG>(width) * gWindowHeight <= static_cast<LONGLONG>(height) * gWindowWidth) {
+                size = {width, MulDiv(width, gWindowHeight, gWindowWidth)};
+            } else {
+                size = {MulDiv(height, gWindowWidth, gWindowHeight), height};
+            }
+        }
+    }
+    size.cx = std::max<LONG>(size.cx, gWindowWidth);
+    size.cy = std::max<LONG>(size.cy, gWindowHeight);
+    gSessionGameSize = size;
+    return size;
+}
+
+SIZE SessionGameSize() noexcept
+{
+    if (gSessionGameSize.cx <= 0 || gSessionGameSize.cy <= 0) return {gWindowWidth, gWindowHeight};
+    return gSessionGameSize;
+}
+
 std::uint64_t SessionCaptionRevision() noexcept { return gCaptionRevision; }
 
 bool DrawSessionCaption(HWND window, SDL_Renderer* renderer, SessionCaptionAssets*& assets)
@@ -644,7 +690,8 @@ bool HandleSessionWindowMessage(HWND window, const UINT message, const WPARAM wP
         return true;
     }
     case WM_GETMINMAXINFO: {
-        RECT rectangle {0, 0, gWindowWidth, gWindowHeight};
+        const SIZE game = SessionGameSize();
+        RECT rectangle {0, 0, game.cx, game.cy};
         AdjustSessionWindowRect(rectangle, WindowDpi(window));
         auto& limits = *reinterpret_cast<MINMAXINFO*>(lParam);
         limits.ptMinTrackSize = {rectangle.right - rectangle.left, rectangle.bottom - rectangle.top};
@@ -653,9 +700,11 @@ bool HandleSessionWindowMessage(HWND window, const UINT message, const WPARAM wP
     }
     case WM_DPICHANGED: {
         HideTooltip();
-        RECT rectangle {0, 0, gWindowWidth, gWindowHeight};
-        AdjustSessionWindowRect(rectangle, LOWORD(wParam));
         const auto& suggested = *reinterpret_cast<const RECT*>(lParam);
+        // 先记下新尺寸，下面 SetWindowPos 触发的 WM_GETMINMAXINFO 与 WM_SIZE 才按新尺寸约束。
+        const SIZE game = UpdateSessionGameSize(MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST), LOWORD(wParam));
+        RECT rectangle {0, 0, game.cx, game.cy};
+        AdjustSessionWindowRect(rectangle, LOWORD(wParam));
         SetWindowPos(window, nullptr, suggested.left, suggested.top,
             rectangle.right - rectangle.left, rectangle.bottom - rectangle.top,
             SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED);

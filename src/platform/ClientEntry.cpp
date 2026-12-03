@@ -515,6 +515,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, LPWSTR comma
         return launch == LaunchResult::SenderComplete ? 0 : 1;
     }
     static_cast<void>(ReadTickCount64()); // CTM01：在入口建立统一启动计时基线。
+    // 建窗前显式声明逐屏 DPI 感知：游戏区与标题自行按 DPI 缩放，不交给系统位图拉伸。已声明时调用失败无影响。
+    static_cast<void>(SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2));
 
     const ClientTimerResolution timerResolution;
     const ClientMinidumpReport minidumpReport;
