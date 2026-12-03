@@ -3,6 +3,7 @@
 #include <cstdint>
 
 namespace cg::session { class ClientSession; }
+namespace cg::ui { struct WindowInstance; }
 
 // Personal client tweaks (personal-tweaks branch only; never sent upstream).
 // Process-wide settings, changed from Lua through the global `Tweaks` table
@@ -76,5 +77,9 @@ bool ReadCraftRecipe(session::ClientSession& session, int& skillId, CraftRecipeM
 // same checks and state changes as double-clicking it in the craft window. Recipe materials
 // only (no gems). Returns the material row it fills (0..4), or -1 if it was rejected.
 int SelectCraftMaterial(session::ClientSession& session, int position);
+
+// Trade window "交易所有物品" button and auto-confirm (src/tweaks/TradeTweaks.cpp).
+// Called at the end of every trade window update; value -1 is the window's first update.
+void OnTradeWindowUpdate(ui::WindowInstance& window, std::int32_t value);
 
 } // namespace cg::tweaks

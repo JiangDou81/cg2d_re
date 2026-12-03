@@ -157,6 +157,7 @@ set(cg2d_re_startup_sources
     src/tweaks/ClientTweaks.cpp
     src/tweaks/CombatTweaks.cpp
     src/tweaks/CraftTweaks.cpp
+    src/tweaks/TradeTweaks.cpp
     src/script/AutoBattle.cpp
     src/script/BigMapSurface.cpp
     src/script/Copilot.cpp
