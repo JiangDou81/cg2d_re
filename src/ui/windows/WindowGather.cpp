@@ -630,7 +630,7 @@ static std::int32_t WindowGather_Update(WindowInstance& callbackWindow, const st
         }
     } else if (mode == 3) {
         const std::uint64_t tick = platform::ReadTickCount64();
-        if (gather.tick + 2000u < tick) {
+        if (gather.tick + tweaks::ScaleGatherDuration(2000u) < tick) { // personal-tweaks
             const std::int32_t skill = std::bit_cast<std::int8_t>(gather.skillIndex);
             const std::int32_t level = std::bit_cast<std::int8_t>(gather.skillLevel);
             const std::int32_t cost = callbackWindow.ownerSession->WorldScene().playerSkills.skills[skill].techniques3C[level].value7C
