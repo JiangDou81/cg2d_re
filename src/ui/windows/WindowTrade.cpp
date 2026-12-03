@@ -1,5 +1,6 @@
 #include "cg/session/ClientSession.hpp"
 #include "cg/network/CgConnection.hpp"
+#include "cg/tweaks/ClientTweaks.hpp" // personal-tweaks
 #include "cg/render/GraphicPendingQueue.hpp"
 #include "cg/ui/HitTest.hpp"
 #include "../WindowRuntimeInternal.hpp"
@@ -808,6 +809,7 @@ static std::int32_t WindowTrade_Update(WindowInstance& callbackWindow, const std
         break;
     }
     trade.preview = -1;
+    tweaks::OnTradeWindowUpdate(callbackWindow, value); // personal-tweaks
     return 1;
 }
 
