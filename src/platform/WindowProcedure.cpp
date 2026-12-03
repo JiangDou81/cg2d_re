@@ -280,8 +280,10 @@ LRESULT CALLBACK WindowProcedure(
         if (IsRectEmpty(&game)) return 0;
         gCurrentClientWidth = static_cast<std::uint32_t>(game.right - game.left);
         gCurrentClientHeight = static_cast<std::uint32_t>(game.bottom - game.top);
-        if (gCurrentClientWidth == static_cast<std::uint32_t>(gWindowWidth)
-            && gCurrentClientHeight == static_cast<std::uint32_t>(gWindowHeight)) {
+        // 目标为按 DPI 放大后的游戏区；鼠标坐标按当前尺寸换算回原尺寸。
+        const SIZE target = SessionGameSize();
+        if (gCurrentClientWidth == static_cast<std::uint32_t>(target.cx)
+            && gCurrentClientHeight == static_cast<std::uint32_t>(target.cy)) {
             gWindowResizePhase = 0;
             return 0;
         }
@@ -291,10 +293,10 @@ LRESULT CALLBACK WindowProcedure(
             RECT rect {};
             GetWindowRect(window, &rect);
             const std::int32_t outerWidth =
-                rect.right + gWindowWidth
+                rect.right + target.cx
                 - static_cast<std::int32_t>(gCurrentClientWidth) - rect.left;
             const std::int32_t outerHeight =
-                rect.bottom + gWindowHeight
+                rect.bottom + target.cy
                 - static_cast<std::int32_t>(gCurrentClientHeight) - rect.top;
             SetWindowPos(
                 window,
@@ -312,7 +314,7 @@ LRESULT CALLBACK WindowProcedure(
 
         gWindowResizePhase = 2;
         RECT rect {};
-        SetRect(&rect, 0, 0, gWindowWidth, gWindowHeight);
+        SetRect(&rect, 0, 0, target.cx, target.cy);
         AdjustSessionWindowRect(rect, GetDpiForWindow(window));
         SetWindowPos(
             window,

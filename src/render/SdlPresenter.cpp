@@ -76,6 +76,9 @@ struct SdlPresenter::Impl {
     HWND nativeWindow = nullptr; // 借用外部窗口，不参与销毁。
     SDL_Texture* completedGame = nullptr; // 窗口重绘只读取已完成帧，不能提前展示正在绘制的 Back。
     SDL_Texture* caption = nullptr;
+    // 非整数倍放大时的中间帧：最近邻放大到整数倍，再线性缩到游戏区。
+    SDL_Texture* scaledGame = nullptr;
+    int scaledFactor = 0;
     platform::SessionCaptionAssets* captionAssets = nullptr; // 标题字形和图标子纹理与本设备同寿命。
     std::uint64_t captionRevision = 0;
     int captionWidth = 0;
@@ -109,6 +112,7 @@ struct SdlPresenter::Impl {
         }
         platform::ReleaseSessionCaptionAssets(captionAssets);
         if (caption) SDL_DestroyTexture(caption);
+        if (scaledGame) SDL_DestroyTexture(scaledGame);
         if (completedGame) SDL_DestroyTexture(completedGame);
         if (texture != nullptr) {
             SDL_DestroyTexture(texture);
@@ -376,6 +380,26 @@ bool SdlPresenter::RepaintWindow() noexcept
         gameTexture = state.completedGame;
         destination = {float(game.left), float(game.top), float(game.right - game.left), float(game.bottom - game.top)};
         title = {0, 0, float(width), float(height)};
+        // 游戏区按 DPI 放大且不是整数倍时（如 150%），直接最近邻会让像素宽窄交替；
+        // 先最近邻放大到不小于游戏区的整数倍，再线性缩到游戏区，边缘清晰且粗细均匀。
+        const int gameWidth = game.right - game.left;
+        const int gameHeight = game.bottom - game.top;
+        const int factor = std::max((gameWidth + state.width - 1) / state.width,
+            (gameHeight + state.height - 1) / state.height);
+        if (factor > 1 && (gameWidth != state.width * factor || gameHeight != state.height * factor)) {
+            if (state.scaledFactor != factor) {
+                if (state.scaledGame) SDL_DestroyTexture(std::exchange(state.scaledGame, nullptr));
+                state.scaledFactor = 0;
+                state.scaledGame = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+                    state.width * factor, state.height * factor);
+                if (!state.scaledGame || !SDL_SetTextureBlendMode(state.scaledGame, SDL_BLENDMODE_NONE)
+                    || !SDL_SetTextureScaleMode(state.scaledGame, SDL_SCALEMODE_LINEAR)) return fail(L"Create scaled game frame");
+                state.scaledFactor = factor;
+            }
+            if (!SDL_SetRenderTarget(renderer, state.scaledGame)
+                || !SDL_RenderTexture(renderer, gameTexture, nullptr, nullptr)) return fail(L"Upscale game frame");
+            gameTexture = state.scaledGame;
+        }
     }
     // 清屏颜色即三侧边框，标题与游戏分别输出，不向游戏截图或任一会话加入标题像素。
     if (!SDL_SetRenderTarget(renderer, nullptr)
@@ -757,7 +781,11 @@ void TakeScreenshot_453760(session::ClientSession& session)
             message = std::format(L"画面储存失败(G2)。({})" /* 原常量参考：0x0055661C。 */, path);
         } else {
             const HGDIOBJ previous = SelectObject(compatible, bitmap);
-            if (!BitBlt(compatible, 0, 0, 640, 480, desktop, origin.x, origin.y, SRCCOPY)) {
+            // 游戏区可能按 DPI 放大；整块取回并缩回原尺寸保存，尺寸相同时等同 BitBlt。
+            static_cast<void>(SetStretchBltMode(compatible, HALFTONE));
+            static_cast<void>(SetBrushOrgEx(compatible, 0, 0, nullptr));
+            if (!StretchBlt(compatible, 0, 0, 640, 480, desktop, origin.x, origin.y,
+                    game.right - game.left, game.bottom - game.top, SRCCOPY)) {
                 message = std::format(L"画面储存失败(G3)。({})" /* 原常量参考：0x005565F8。 */, path);
             } else {
                 static_cast<void>(SelectObject(compatible, previous));
