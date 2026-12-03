@@ -83,4 +83,89 @@ int SelectCraftMaterial(session::ClientSession& session, const int position)
     return -1;
 }
 
+
+namespace {
+
+bool ItemWorkWindowOpen(session::ClientSession& session)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Craft);
+    return window != nullptr && (window->state & 0x8000u) == 0
+        && session.UiFrame().native.craft.selectionMode == 3;
+}
+
+// Same split as WindowCraft_ClassifyWork: 2 = armor (types 7..14), 1 = weapon, 0 = neither.
+int ClassifyRepairItem(const int itemType)
+{
+    if (itemType >= 7 && itemType <= 14) {
+        return 2;
+    }
+    if ((itemType >= 0 && itemType <= 7) || (itemType >= 70 && itemType <= 79)) {
+        return 1;
+    }
+    return 0;
+}
+
+} // namespace
+
+bool ReadItemWork(session::ClientSession& session, int& skillId, int& selected)
+{
+    if (!ItemWorkWindowOpen(session)) {
+        return false;
+    }
+    const auto& craft = session.UiFrame().native.craft;
+    skillId = session.WorldScene().playerSkills.skills[craft.skillIndex].skillId;
+    selected = craft.selectedItem >= kBagFirst && craft.selectedItem < kBagFirst + kBagSize
+        ? craft.selectedItem - kBagFirst
+        : -1;
+    return true;
+}
+
+// Mirrors the selection-mode-3 branch of WindowCraft_HandleInventory (original 0x00483150),
+// minus its 不需鉴定/不可鉴定 chat notices and fail sound.
+bool SelectItemWork(session::ClientSession& session, const int position)
+{
+    if (position < 0 || position >= kBagSize || !ItemWorkWindowOpen(session)) {
+        return false;
+    }
+    auto& craft = session.UiFrame().native.craft;
+    if (craft.selectedItem >= 0) {
+        return false;
+    }
+    const int itemIndex = position + kBagFirst;
+    const auto& item = session.WorldScene().playerItems[itemIndex];
+    if (item.used == 0) {
+        return false;
+    }
+    const auto& skill = session.WorldScene().playerSkills.skills[craft.skillIndex];
+    const int maxLevel = skill.level + (session.UiFrame().native.skillOperation.rebirthEnabled != 0 ? 1 : 0);
+    switch (skill.skillId) {
+    case 219:
+    case 2033:
+        if (item.hasDescription != 0 || item.level > maxLevel) {
+            return false;
+        }
+        break;
+    case 217:
+    case 2031:
+    case 218:
+    case 2032: {
+        const bool weaponSkill = skill.skillId == 217 || skill.skillId == 2031;
+        const int kind = ClassifyRepairItem(item.itemType);
+        if (item.hasDescription == 0 || kind == 0 || (kind == 2) == weaponSkill || item.level > maxLevel) {
+            return false;
+        }
+        break;
+    }
+    default:
+        return false;
+    }
+    auto* const hoverMarks = reinterpret_cast<unsigned char*>(session.UiFrame().native.inventory.slotUseCounts.data());
+    craft.selectedItem = itemIndex;
+    craft.selectedImage = item.imageNo;
+    craft.selectedCount = ui::detail::WindowCraft_CountRecipeMaterial(session, item.itemId);
+    hoverMarks[itemIndex] = static_cast<unsigned char>(hoverMarks[itemIndex] + 1);
+    craft.itemMarks[itemIndex] = 1;
+    return true;
+}
+
 } // namespace cg::tweaks

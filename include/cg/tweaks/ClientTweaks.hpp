@@ -78,6 +78,20 @@ bool ReadCraftRecipe(session::ClientSession& session, int& skillId, CraftRecipeM
 // only (no gems). Returns the material row it fills (0..4), or -1 if it was rejected.
 int SelectCraftMaterial(session::ClientSession& session, int position);
 
+// Single-item mode of the craft window (技能 鉴定 219/2033, 武器修理 217/2031, 防具修理 218/2032).
+// Called at the end of the item-work initialization, i.e. when the window opens and when
+// 继续 resets it after a result. Calls the Lua function stored in `Tweaks.OnItemWorkReady`.
+void OnItemWorkReady(session::ClientSession& session);
+
+// true when the craft window is open in item-work mode; skillId is the skill in use and
+// selected the bag position (0..19) already chosen, or -1.
+bool ReadItemWork(session::ClientSession& session, int& skillId, int& selected);
+
+// Chooses the bag item at `position` (0..19) for 鉴定/修理, with the double-click checks
+// of the window (without its chat notice) plus the skill-level check for repair. Only when
+// nothing is chosen yet; engraving (220) is not supported. Returns true if it was chosen.
+bool SelectItemWork(session::ClientSession& session, int position);
+
 // Trade window "交易所有物品" button and auto-confirm (src/tweaks/TradeTweaks.cpp).
 // Called at the end of every trade window update; value -1 is the window's first update.
 void OnTradeWindowUpdate(ui::WindowInstance& window, std::int32_t value);

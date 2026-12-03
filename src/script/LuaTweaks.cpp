@@ -27,6 +27,13 @@
 //   Tweaks.MoveItem(from, to) -> true if sent. Moves a whole bag stack onto another bag slot
 //                            (Player.items indices 9..28), like dragging it in the bag: the
 //                            server merges equal stacks, swaps others, moves into empty slots.
+//
+// 鉴定/修理 item auto-pick (craft window single-item mode, policy in luaUI/modules/tweaks.lua):
+//   Tweaks.OnItemWorkReady = function() ... end
+//                           called when the window is (re)initialized for 鉴定/修理/刻印
+//   Tweaks.ItemWork()     -> { skillId = n, selected = i or nil } (Player.items index of the
+//                            chosen bag item), or nil when no item-work window is open
+//   Tweaks.ItemWorkSelect(i) -> true if bag item `i` (9..28) was chosen for 鉴定/修理
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
@@ -145,6 +152,31 @@ static int TweaksMoveItem(lua_State* L)
     return 1;
 }
 
+static int TweaksItemWork(lua_State* L)
+{
+    int skillId = 0;
+    int selected = -1;
+    if (!tweaks::ReadItemWork(GetLuaConnection(L).Owner(), skillId, selected)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 2);
+    lua_pushinteger(L, skillId);
+    lua_setfield(L, -2, "skillId");
+    if (selected >= 0) {
+        lua_pushinteger(L, selected + 9);
+        lua_setfield(L, -2, "selected");
+    }
+    return 1;
+}
+
+static int TweaksItemWorkSelect(lua_State* L)
+{
+    const int index = static_cast<int>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, tweaks::SelectItemWork(GetLuaConnection(L).Owner(), index - 9));
+    return 1;
+}
+
 static int TweaksCraftSelect(lua_State* L)
 {
     const int index = static_cast<int>(luaL_checkinteger(L, 1));
@@ -170,6 +202,10 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "CraftSelect");
     lua_pushcfunction(L, SafeLuaCall<TweaksMoveItem>);
     lua_setfield(L, -2, "MoveItem");
+    lua_pushcfunction(L, SafeLuaCall<TweaksItemWork>);
+    lua_setfield(L, -2, "ItemWork");
+    lua_pushcfunction(L, SafeLuaCall<TweaksItemWorkSelect>);
+    lua_setfield(L, -2, "ItemWorkSelect");
     lua_setglobal(L, "Tweaks");
 }
 
@@ -207,6 +243,11 @@ void OnCraftRecipeReady(session::ClientSession& session)
 void OnCraftResult(session::ClientSession& session)
 {
     CallTweaksHook(session, "OnCraftResult");
+}
+
+void OnItemWorkReady(session::ClientSession& session)
+{
+    CallTweaksHook(session, "OnItemWorkReady");
 }
 
 } // namespace cg::tweaks
