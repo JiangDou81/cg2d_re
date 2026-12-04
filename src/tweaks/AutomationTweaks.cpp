@@ -109,7 +109,11 @@ ui::WindowInstance* OpenNpcDialogWindow(session::ClientSession& session)
     if (type != 0 && type != 1 && type != 2) {
         return nullptr; // only the plain text/selection dialogs (WindowDialog_OpenText)
     }
-    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Dialog);
+    // WindowDialog_Open creates the dialog as window 37 (36 and 37 share its prototype).
+    auto* window = ui::WindowRuntime_FindInstance(session, ui::WindowId_DialogCreate);
+    if (window == nullptr || (window->state & 0x8000u) != 0) {
+        window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Dialog);
+    }
     if (window == nullptr || (window->state & 0x8000u) != 0) {
         return nullptr;
     }
