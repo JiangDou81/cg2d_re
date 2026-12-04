@@ -92,6 +92,15 @@ bool ReadItemWork(session::ClientSession& session, int& skillId, int& selected);
 // nothing is chosen yet; engraving (220) is not supported. Returns true if it was chosen.
 bool SelectItemWork(session::ClientSession& session, int position);
 
+// Item use on the player without the target windows (src/tweaks/ItemUseTweaks.cpp).
+// Uses the bag item at `position` (0..19) on the player itself: sends the target choice
+// "player" (mjCv 0) and the item use (iVfo row 0), like picking yourself in both target
+// windows. Only for items usable outside battle. Returns true if both were sent.
+bool UseItemOnSelf(session::ClientSession& session, int position);
+// Called by the item-use attribute-target reply (nFV) handler; true when the reply answers a
+// UseItemOnSelf target choice and must be dropped (it would open the target window).
+bool ConsumeItemTargetReply(session::ClientSession& session);
+
 // Trade window "交易所有物品" button and auto-confirm (src/tweaks/TradeTweaks.cpp).
 // Called at the end of every trade window update; value -1 is the window's first update.
 void OnTradeWindowUpdate(ui::WindowInstance& window, std::int32_t value);
