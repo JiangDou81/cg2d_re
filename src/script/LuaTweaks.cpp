@@ -39,6 +39,8 @@
 //   Tweaks.UseItemOnSelf(i) -> true if sent. Uses bag item `i` (9..28) on the player itself,
 //                            without the target windows (only items usable outside battle).
 //                            false: not usable now (battle/action) or not sent.
+//   Tweaks.UseItem(i)     -> true if sent. Uses bag item `i` (9..28) like a double-click (no
+//                            target choice; for scripted items such as 空的箱子).
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
@@ -201,6 +203,13 @@ static int TweaksUseItemOnSelf(lua_State* L)
     return 1;
 }
 
+static int TweaksUseItem(lua_State* L)
+{
+    const int index = static_cast<int>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, tweaks::UseItem(GetLuaConnection(L).Owner(), index - 9));
+    return 1;
+}
+
 void RegLuaTweaks(lua_State* L)
 {
     lua_newtable(L);
@@ -220,6 +229,8 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "ItemWorkSelect");
     lua_pushcfunction(L, SafeLuaCall<TweaksUseItemOnSelf>);
     lua_setfield(L, -2, "UseItemOnSelf");
+    lua_pushcfunction(L, SafeLuaCall<TweaksUseItem>);
+    lua_setfield(L, -2, "UseItem");
     lua_setglobal(L, "Tweaks");
 }
 

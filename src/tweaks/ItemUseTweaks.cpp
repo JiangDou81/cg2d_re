@@ -90,6 +90,25 @@ bool UseItemOnSelf(session::ClientSession& session, const int position)
     return connection.SendItemUseRequest(x, y, slot, 0) == network::SendResult::Queued;
 }
 
+bool UseItem(session::ClientSession& session, const int position)
+{
+    if (position < 0 || position >= kBagSize) {
+        return false;
+    }
+    auto& scene = session.WorldScene();
+    if (scene.player == nullptr) {
+        return false;
+    }
+    const auto& item = scene.playerItems[kBagFirst + position];
+    if (item.used == 0 || (item.canUseInField & 1u) == 0
+        || (world::ReadPlayerActionFlags(session) & 0x80u) != 0) {
+        return false;
+    }
+    const auto x = static_cast<std::int32_t>(scene.map.crypt->playerX);
+    const auto y = static_cast<std::int32_t>(scene.map.crypt->playerY);
+    return session.Connection().BeginItemUseRequest(x, y, kBagFirst + position, 0) == network::SendResult::Queued;
+}
+
 bool ConsumeItemTextTargetReply(session::ClientSession& session)
 {
     return gTextTargetReplies.Consume(session);

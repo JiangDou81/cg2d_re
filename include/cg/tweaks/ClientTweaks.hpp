@@ -98,6 +98,11 @@ bool SelectItemWork(session::ClientSession& session, int position);
 // and picking yourself in both target windows. Only for items usable outside battle.
 // Returns true if all three were sent.
 bool UseItemOnSelf(session::ClientSession& session, int position);
+// Uses bag item `position` (0..19) like a plain double-click: only the item-use request (Ak), no
+// target choice. For items the server handles at once, e.g. scripted items (IuMs) such as the
+// material boxes; an item that asks for a target opens the target window as usual.
+// Same conditions as the double-click. Returns true if sent.
+bool UseItem(session::ClientSession& session, int position);
 // Called by the item-use target reply handlers (LY text targets, nFV attribute targets); true
 // when the reply answers a UseItemOnSelf request and must be dropped (it would open a window).
 bool ConsumeItemTextTargetReply(session::ClientSession& session);
