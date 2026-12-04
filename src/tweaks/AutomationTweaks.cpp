@@ -210,6 +210,15 @@ bool TalkTo(session::ClientSession& session, const int x, const int y)
     }
     const auto direction = static_cast<std::int32_t>(
         world::GetEightWayMapDirection_46CDF0(static_cast<float>(dx), static_cast<float>(dy)));
+    // Face the target first, as a click does (TurnPlayerTowardCursorTarget_46B370): the server talks
+    // to whatever the character faces, so without the turn it answers nothing.
+    static_cast<void>(world::detail::SetPlayerFacingDirection_51A040(session, direction));
+    const char turn[2] {
+        std::bit_cast<char>(static_cast<std::uint8_t>(world::detail::EncodeMovementDirectionByte_46BD20(direction, 1))),
+        '\0',
+    };
+    static_cast<void>(world::detail::SendCurrentPlayerMovementPath_50C8D0(session, px, py, turn));
+    session.WorldScene().lastCursorFacingRequestTick = platform::ReadTickCount64();
     const auto result = session.Connection().SendPositionDirectionInteraction(px, py, direction);
     session.WorldScene().lastAdjacentInteractionTick = platform::ReadTickCount64();
     return result == network::SendResult::Queued;
