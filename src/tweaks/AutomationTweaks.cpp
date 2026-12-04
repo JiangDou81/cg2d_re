@@ -62,7 +62,8 @@ CraftOpenResult OpenCraftRecipe(session::ClientSession& session, const int itemI
             if (row.itemId < 0) {
                 break;
             }
-            if (row.itemId != itemId || row.value0C == 0) {
+            // row.itemId is the recipe number (itemrecipe.txt column 2); value10 is the item it makes.
+            if (row.value10 != itemId || row.value0C == 0) {
                 continue;
             }
             int technique = -1;
