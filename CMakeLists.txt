@@ -161,6 +161,7 @@ set(cg2d_re_startup_sources
     src/tweaks/ItemUseTweaks.cpp
     src/tweaks/ShopTweaks.cpp
     src/tweaks/WindowTweaks.cpp
+    src/tweaks/AutomationTweaks.cpp
     src/script/AutoBattle.cpp
     src/script/BigMapSurface.cpp
     src/script/Copilot.cpp
