@@ -10,9 +10,11 @@
 // The normal flow is: double-click (Ak) -> server lists targets (LY) -> pick one (mjCv n,
 // 0 = the player) -> server sends that target's rows (nFV) -> pick a row (iVfo x y item row,
 // row 0 = the target itself, 1.. = its pets). The server remembers the last mjCv choice, so
-// iVfo alone goes to whoever was chosen last. UseItemOnSelf sends mjCv 0 + iVfo and drops the
-// nFV reply to that mjCv: handling it would open the attribute-target window, which also bumps
-// the use count of the inventory's selected item, and that is -1 outside the normal flow.
+// iVfo alone goes to whoever was chosen last; mjCv 0 + iVfo without a preceding Ak did
+// nothing in game, so the server seems to need the full sequence.
+// UseItemOnSelf sends Ak + mjCv 0 + iVfo back to back and drops the LY and nFV replies to them:
+// handling those would open the two target windows, and the attribute-target window also bumps
+// the use count of the inventory's selected item, which is -1 outside the normal flow.
 namespace cg::tweaks {
 
 namespace {
@@ -22,13 +24,37 @@ constexpr int kBagSize = 20;
 // Replies not seen within this time are given up, so a later manual item use is not affected.
 constexpr std::uint64_t kReplyTimeoutMs = 5000;
 
-struct PendingTargetReplies {
+struct PendingReplies {
     const session::ClientSession* session = nullptr;
     int count = 0;
     std::uint64_t deadline = 0;
+
+    void Expect(const session::ClientSession& owner, const std::uint64_t now)
+    {
+        if (session != &owner || now > deadline) {
+            count = 0;
+        }
+        session = &owner;
+        ++count;
+        deadline = now + kReplyTimeoutMs;
+    }
+
+    bool Consume(const session::ClientSession& owner)
+    {
+        if (session != &owner || count <= 0) {
+            return false;
+        }
+        if (platform::ReadTickCount64() > deadline) {
+            count = 0;
+            return false;
+        }
+        --count;
+        return true;
+    }
 };
 
-PendingTargetReplies gPendingReplies;
+PendingReplies gTextTargetReplies;      // LY, answer to Ak
+PendingReplies gAttributeTargetReplies; // nFV, answer to mjCv
 
 } // namespace
 
@@ -50,33 +76,28 @@ bool UseItemOnSelf(session::ClientSession& session, const int position)
     }
 
     auto& connection = session.Connection();
+    const auto x = static_cast<std::int32_t>(scene.map.crypt->playerX);
+    const auto y = static_cast<std::int32_t>(scene.map.crypt->playerY);
+    const int slot = kBagFirst + position;
+    if (connection.BeginItemUseRequest(x, y, slot, 0) != network::SendResult::Queued) {
+        return false;
+    }
+    gTextTargetReplies.Expect(session, platform::ReadTickCount64());
     if (connection.SelectItemTextTarget(0) != network::SendResult::Queued) {
         return false;
     }
-    const std::uint64_t now = platform::ReadTickCount64();
-    if (gPendingReplies.session != &session || now > gPendingReplies.deadline) {
-        gPendingReplies.count = 0;
-    }
-    gPendingReplies.session = &session;
-    ++gPendingReplies.count;
-    gPendingReplies.deadline = now + kReplyTimeoutMs;
-
-    const auto x = static_cast<std::int32_t>(scene.map.crypt->playerX);
-    const auto y = static_cast<std::int32_t>(scene.map.crypt->playerY);
-    return connection.SendItemUseRequest(x, y, kBagFirst + position, 0) == network::SendResult::Queued;
+    gAttributeTargetReplies.Expect(session, platform::ReadTickCount64());
+    return connection.SendItemUseRequest(x, y, slot, 0) == network::SendResult::Queued;
 }
 
-bool ConsumeItemTargetReply(session::ClientSession& session)
+bool ConsumeItemTextTargetReply(session::ClientSession& session)
 {
-    if (gPendingReplies.session != &session || gPendingReplies.count <= 0) {
-        return false;
-    }
-    if (platform::ReadTickCount64() > gPendingReplies.deadline) {
-        gPendingReplies.count = 0;
-        return false;
-    }
-    --gPendingReplies.count;
-    return true;
+    return gTextTargetReplies.Consume(session);
+}
+
+bool ConsumeItemAttributeTargetReply(session::ClientSession& session)
+{
+    return gAttributeTargetReplies.Consume(session);
 }
 
 } // namespace cg::tweaks

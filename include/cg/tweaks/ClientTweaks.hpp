@@ -93,13 +93,15 @@ bool ReadItemWork(session::ClientSession& session, int& skillId, int& selected);
 bool SelectItemWork(session::ClientSession& session, int position);
 
 // Item use on the player without the target windows (src/tweaks/ItemUseTweaks.cpp).
-// Uses the bag item at `position` (0..19) on the player itself: sends the target choice
-// "player" (mjCv 0) and the item use (iVfo row 0), like picking yourself in both target
-// windows. Only for items usable outside battle. Returns true if both were sent.
+// Uses the bag item at `position` (0..19) on the player itself: sends the item use start (Ak),
+// the target choice "player" (mjCv 0) and the item use (iVfo row 0), like double-clicking it
+// and picking yourself in both target windows. Only for items usable outside battle.
+// Returns true if all three were sent.
 bool UseItemOnSelf(session::ClientSession& session, int position);
-// Called by the item-use attribute-target reply (nFV) handler; true when the reply answers a
-// UseItemOnSelf target choice and must be dropped (it would open the target window).
-bool ConsumeItemTargetReply(session::ClientSession& session);
+// Called by the item-use target reply handlers (LY text targets, nFV attribute targets); true
+// when the reply answers a UseItemOnSelf request and must be dropped (it would open a window).
+bool ConsumeItemTextTargetReply(session::ClientSession& session);
+bool ConsumeItemAttributeTargetReply(session::ClientSession& session);
 
 // Trade window "交易所有物品" button and auto-confirm (src/tweaks/TradeTweaks.cpp).
 // Called at the end of every trade window update; value -1 is the window's first update.

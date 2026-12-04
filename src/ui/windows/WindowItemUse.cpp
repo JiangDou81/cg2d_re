@@ -314,6 +314,7 @@ void WindowItemUse_ReceiveTextTargetReply(cg::network::CgConnection& connection,
     if (world::ReadRippleGateOnce(connection.Owner()) != 0) {
         return;
     }
+    if (tweaks::ConsumeItemTextTargetReply(connection.Owner())) return; // personal-tweaks
     static_cast<void>(detail::WindowItemUse_ReceiveTextTargets(connection.Owner(), text));
 }
 
@@ -323,7 +324,7 @@ void WindowItemUse_ReceiveAttributeTargetReply(cg::network::CgConnection& connec
     if (world::ReadRippleGateOnce(connection.Owner()) != 0) {
         return;
     }
-    if (tweaks::ConsumeItemTargetReply(connection.Owner())) return; // personal-tweaks
+    if (tweaks::ConsumeItemAttributeTargetReply(connection.Owner())) return; // personal-tweaks
     static_cast<void>(detail::WindowItemUse_ReceiveAttributeTargets(connection.Owner(), text));
 }
 

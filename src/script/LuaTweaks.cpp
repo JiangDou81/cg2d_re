@@ -38,6 +38,7 @@
 // Item use (auto-eat policy in luaUI/modules/tweaks.lua):
 //   Tweaks.UseItemOnSelf(i) -> true if sent. Uses bag item `i` (9..28) on the player itself,
 //                            without the target windows (only items usable outside battle).
+//                            false: not usable now (battle/action) or not sent.
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
