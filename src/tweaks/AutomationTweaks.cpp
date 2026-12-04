@@ -11,7 +11,11 @@
 #include "../world/WorldObjectState.hpp"
 #include "../world/WorldUpdateDependencies.hpp"
 
+#include "cg/input/Input.hpp"
+
 #include <algorithm>
+#include <bit>
+#include <format>
 #include <cstdlib>
 
 // Helpers for scripted crafting runs (/batchCraft, personal-tweaks branch only). The policy lives
@@ -208,6 +212,97 @@ bool TalkTo(session::ClientSession& session, const int x, const int y)
     const auto result = session.Connection().SendPositionDirectionInteraction(px, py, direction);
     session.WorldScene().lastAdjacentInteractionTick = platform::ReadTickCount64();
     return result == network::SendResult::Queued;
+}
+
+// Sends a chat line as if typed (same packet as the chat box: "P|" + escaped text), without going
+// through the Lua chat hooks. Used to send server chat commands such as /bank.
+bool SendChatLine(session::ClientSession& session, const std::string& gbkText)
+{
+    const std::wstring text = text::FromGbkWide(gbkText);
+    if (text.empty()) {
+        return false;
+    }
+    const std::wstring packet = L"P|" + input::EscapeTextAndNotify(text, 1022);
+    const auto result = session.Connection().SendChatMessage(PlayerX(session), PlayerY(session), packet, 0,
+        session.WorldScene().chatDisplay.range, 0);
+    return result == network::SendResult::Queued;
+}
+
+namespace {
+
+ui::WindowInstance* OpenBankWindow(session::ClientSession& session)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Bank);
+    if (window == nullptr || (window->state & 0x8000u) != 0) {
+        return nullptr;
+    }
+    return window;
+}
+
+} // namespace
+
+bool ReadBank(session::ClientSession& session, std::vector<BankItem>& items)
+{
+    items.clear();
+    if (OpenBankWindow(session) == nullptr) {
+        return false;
+    }
+    const auto& group = session.UiFrame().native.storage.groups[0];
+    for (const auto& record : group.items) {
+        BankItem item;
+        item.used = record.used != 0;
+        if (item.used) {
+            item.imageNo = record.imageNo;
+            item.count = record.count;
+            item.name = text::ToGbk(record.name);
+            item.memo = text::ToGbk(record.memo);
+            std::wstring description;
+            for (const auto& line : record.description) {
+                if (!line.empty()) {
+                    if (!description.empty()) {
+                        description += L'\n';
+                    }
+                    description += line;
+                }
+            }
+            item.description = text::ToGbk(description);
+        }
+        items.push_back(std::move(item));
+    }
+    return true;
+}
+
+// Page buttons of the bank window (WindowBank_ButtonFirstPage/SecondPage send rh 1 / rh 2).
+bool SelectBankPage(session::ClientSession& session, const int page)
+{
+    if (page < 1 || OpenBankWindow(session) == nullptr) {
+        return false;
+    }
+    return session.Connection().SelectBankPageRequest(page) == network::SendResult::Queued;
+}
+
+// Same reply the bank window sends for a drag or a quantity choice (WindowItem_RequestTransferQuantity):
+// "I|source|target|amount" with bag slots 8..27 and bank slots 100..119 (current page), amount -1 for the
+// whole stack.
+bool MoveBankItem(session::ClientSession& session, const int source, const int target, const int amount)
+{
+    const bool sourceBag = source >= 8 && source < 28;
+    const bool sourceBank = source >= 100 && source < 120;
+    const bool targetBag = target >= 8 && target < 28;
+    const bool targetBank = target >= 100 && target < 120;
+    if (!((sourceBag && targetBank) || (sourceBank && targetBag)) || amount == 0 || amount < -1) {
+        return false;
+    }
+    if (OpenBankWindow(session) == nullptr) {
+        return false;
+    }
+    const auto& state = ui::detail::WindowRuntime_States(session)[ui::WindowId_Bank];
+    std::wstring buffer = std::format(L"I|{}|{}|{}", source, target, amount);
+    const std::wstring reply = input::EscapeTextAndNotify(buffer, 255);
+    const auto userState = std::bit_cast<std::int32_t>(state.userState.value);
+    const auto value14 = std::bit_cast<std::int32_t>(state.value14);
+    return session.Connection().SendDialogResponse(PlayerX(session), PlayerY(session), value14, userState, 0, reply)
+        == network::SendResult::Queued;
 }
 
 } // namespace cg::tweaks
