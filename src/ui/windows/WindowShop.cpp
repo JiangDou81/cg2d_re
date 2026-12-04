@@ -1,4 +1,5 @@
 #include "cg/session/ClientSession.hpp"
+#include "cg/tweaks/ClientTweaks.hpp" // personal-tweaks
 #include "cg/network/CgConnection.hpp"
 #include "cg/render/GraphicPendingQueue.hpp"
 #include "cg/ui/HitTest.hpp"
@@ -204,6 +205,21 @@ static std::int32_t WindowShop_ButtonDecrease(WindowInstance& callbackWindow, El
 
 // 原函数：0x004BB6E0。
 static std::int32_t WindowShop_ButtonIncrease(WindowInstance& callbackWindow, ElementId elementId, std::int32_t state); // 数量增加，保留行价格与选择槽索引差别。
+
+// personal-tweaks: redraws quantities and totals after src/tweaks/ShopTweaks.cpp changed a row.
+static void WindowShop_RefreshQuantitiesTweak(WindowInstance& callbackWindow)
+{
+    if (callbackWindow.ownerSession->UiFrame().native.material.shopMode == 0) {
+        WindowShop_RefreshBuyQuantities(callbackWindow);
+        WindowShop_RefreshBuyAmount(callbackWindow);
+        WindowShop_CountBuySlots(callbackWindow);
+    } else {
+        WindowShop_RefreshExchangeAmount(callbackWindow);
+        WindowShop_CountExchangeItems(callbackWindow);
+        WindowShop_RefreshExchangeRows(callbackWindow);
+        WindowShop_RefreshExchangeQuantities(callbackWindow);
+    }
+}
 
 // 原函数：0x004B6C50。
 static void WindowShop_HandleSaleDrag(
@@ -2546,6 +2562,7 @@ static std::int32_t WindowShop_ButtonDecrease(WindowInstance& callbackWindow, co
     auto* const graphic = graphicElement ? graphicElement->data.graphic : nullptr;
     const std::int32_t row = shop.scroll + index - 42;
     const bool hover = (state & MouseFlag_Hover) != 0;
+    if (tweaks::HandleShopQuantityButton(callbackWindow, row, state, false, &WindowShop_RefreshQuantitiesTweak)) return 1; // personal-tweaks
     auto permitted = static_cast<std::uint8_t>(index);
     std::int32_t decrement; // 原模式2仅在hover许可路径赋值，不补栈残留默认值。
     if (hover) {
@@ -2665,6 +2682,7 @@ static std::int32_t WindowShop_ButtonDecrease(WindowInstance& callbackWindow, co
             uiFrame.hoverText = hint;
         }
     }
+    tweaks::DecorateShopQuantityHint(callbackWindow, state, false); // personal-tweaks
     std::int32_t consumed = 0;
     if ((state & MouseFlag_LRepeatDown) != 0) {
         switch (std::bit_cast<std::int8_t>(materialState.shopMode)) {
@@ -2774,6 +2792,7 @@ static std::int32_t WindowShop_ButtonIncrease(WindowInstance& callbackWindow, co
     auto* const graphic = graphicElement ? graphicElement->data.graphic : nullptr;
     const std::int32_t row = shop.scroll + index - 47;
     const bool hover = (state & MouseFlag_Hover) != 0;
+    if (tweaks::HandleShopQuantityButton(callbackWindow, row, state, true, &WindowShop_RefreshQuantitiesTweak)) return 1; // personal-tweaks
     auto permitted = static_cast<std::uint8_t>(index);
     // 原模式2只在对应hover路径赋值；不补异常事件组合的栈残留默认值。
     std::int32_t message;
@@ -2953,6 +2972,7 @@ static std::int32_t WindowShop_ButtonIncrease(WindowInstance& callbackWindow, co
             uiFrame.hoverText = hint;
         }
     }
+    tweaks::DecorateShopQuantityHint(callbackWindow, state, true); // personal-tweaks
     std::int32_t consumed = 0;
     if ((state & MouseFlag_LRepeatDown) != 0) {
         switch (std::bit_cast<std::int8_t>(materialState.shopMode)) {

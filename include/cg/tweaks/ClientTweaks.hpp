@@ -112,4 +112,14 @@ bool ConsumeItemAttributeTargetReply(session::ClientSession& session);
 // Called at the end of every trade window update; value -1 is the window's first update.
 void OnTradeWindowUpdate(ui::WindowInstance& window, std::int32_t value);
 
+// Shop window quantity shortcuts (src/tweaks/ShopTweaks.cpp), buy and item exchange modes only.
+// Called at the top of the -/+ button handlers with the row's item index: right-click + sets
+// the largest accepted quantity, right-click - sets 0, Ctrl+click changes it by 10. Returns
+// true when it handled the event (the handler then returns 1); `refresh` redraws the window.
+using ShopRefreshFn = void (*)(ui::WindowInstance&);
+bool HandleShopQuantityButton(ui::WindowInstance& window, std::int32_t row, std::int32_t state, bool increase,
+    ShopRefreshFn refresh);
+// Called after the -/+ handlers set their hover hint; appends the shortcut help to it.
+void DecorateShopQuantityHint(ui::WindowInstance& window, std::int32_t state, bool increase);
+
 } // namespace cg::tweaks
