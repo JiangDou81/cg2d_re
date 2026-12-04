@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace cg::session { class ClientSession; }
 namespace cg::ui { struct WindowInstance; }
@@ -129,6 +131,38 @@ bool HandleShopQuantityButton(ui::WindowInstance& window, std::int32_t row, std:
     ShopRefreshFn refresh);
 // Called after the -/+ handlers set their hover hint; appends the shortcut help to it.
 void DecorateShopQuantityHint(ui::WindowInstance& window, std::int32_t state, bool increase);
+
+// Scripted crafting runs (/batchCraft; src/tweaks/AutomationTweaks.cpp). Policy in Lua.
+enum class CraftOpenResult : int { Opened = 0, NoRecipe = 1, Busy = 2 };
+// Opens the craft window for the player's recipe that makes `itemId`, like clicking that recipe
+// in the skill window (same checks). Opened also when it is already open for that recipe.
+CraftOpenResult OpenCraftRecipe(session::ClientSession& session, int itemId);
+// MP the open recipe costs (as the window checks it), or -1 when no recipe window is open.
+int ReadCraftRecipeCost(session::ClientSession& session);
+
+// The NPC text/selection dialog (types 0, 1, 2) once its window is open.
+struct NpcDialogInfo {
+    int type = -1;
+    int buttons = 0;          // bit mask: 1 OK, 2 cancel, 4 yes, 8 no, 16 back, 32 next
+    int firstSelectable = 0;  // first line that can be clicked (0: none)
+    std::vector<std::string> lines; // GBK
+};
+bool ReadNpcDialog(session::ClientSession& session, NpcDialogInfo& info);
+// Answers it as a click: `button` (one bit of the mask), or with button 0 the line `row`
+// (0-based index into lines, at or after firstSelectable). Closes the window. True if sent.
+bool ReplyNpcDialog(session::ClientSession& session, int button, int row);
+
+struct NearbyObject {
+    int x = 0;
+    int y = 0;
+    int category = 0;
+    int objectIndex = 0;
+    std::string name; // GBK
+};
+// Map objects (characters, NPCs, ground items) within `range` tiles of the player.
+void ListNearbyObjects(session::ClientSession& session, int range, std::vector<NearbyObject>& out);
+// Talks to the object on the adjacent tile (x, y), like clicking it. True if sent.
+bool TalkTo(session::ClientSession& session, int x, int y);
 
 // Windows always open at their default (Ctrl+F12) position (src/tweaks/WindowTweaks.cpp).
 // Called when a window starts its opening animation; does nothing if it is already open.

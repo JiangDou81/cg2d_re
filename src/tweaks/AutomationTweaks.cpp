@@ -1,0 +1,213 @@
+#include "cg/tweaks/ClientTweaks.hpp"
+
+#include "cg/network/CgConnection.hpp"
+#include "cg/platform/MainLoop.hpp"
+#include "cg/session/ClientSession.hpp"
+#include "cg/text/Encoding.hpp"
+#include "../Yobi/base.hpp"
+#include "../ui/WindowRuntimeInternal.hpp"
+#include "../world/PlayerState.hpp"
+#include "../world/WorldMapState.hpp"
+#include "../world/WorldObjectState.hpp"
+#include "../world/WorldUpdateDependencies.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+
+// Helpers for scripted crafting runs (/batchCraft, personal-tweaks branch only). The policy lives
+// in Lua (luaUI/modules/batchcraft.lua); C++ only opens windows and presses what a player would.
+namespace cg::tweaks {
+
+namespace {
+
+int PlayerX(session::ClientSession& session)
+{
+    return static_cast<std::int32_t>(session.WorldScene().map.crypt->playerX);
+}
+
+int PlayerY(session::ClientSession& session)
+{
+    return static_cast<std::int32_t>(session.WorldScene().map.crypt->playerY);
+}
+
+} // namespace
+
+// Mirrors the recipe-row click of the skill window (WindowSkill, original 0x0047BA00 area):
+// same action/scene checks, same rebirth gate, then WindowCraft_OpenRecipe. The technique is the
+// highest one the skill has; the recipe's MP cost does not depend on it.
+CraftOpenResult OpenCraftRecipe(session::ClientSession& session, const int itemId)
+{
+    if (itemId < 0) {
+        return CraftOpenResult::NoRecipe;
+    }
+    if ((world::ReadPlayerActionFlags(session) & 0x80u) != 0
+        || world::IsObservationSceneTransitionActive_440B50(session) != 0) {
+        return CraftOpenResult::Busy;
+    }
+    auto& craft = session.UiFrame().native.craft;
+    auto& operations = session.UiFrame().native.operations;
+    const bool rebirthMode = session.UiFrame().native.skillOperation.rebirthEnabled != 0;
+    auto& skills = session.WorldScene().playerSkills.skills;
+    for (int skill = 0; skill < static_cast<int>(skills.size()); ++skill) {
+        const auto& record = skills[skill];
+        if ((record.rebirthState4C48 != 0) != rebirthMode) {
+            continue;
+        }
+        for (int recipe = 0; recipe < static_cast<int>(record.recipes8E8.size()); ++recipe) {
+            const auto& row = record.recipes8E8[recipe];
+            if (row.itemId < 0) {
+                break;
+            }
+            if (row.itemId != itemId || row.value0C == 0) {
+                continue;
+            }
+            int technique = -1;
+            for (int index = 0; index < static_cast<int>(record.techniques3C.size()); ++index) {
+                if (record.techniques3C[index].used88 != 0) {
+                    technique = index;
+                }
+            }
+            if (technique < 0) {
+                technique = 0;
+            }
+            const bool windowOpen = ui::detail::WindowRuntime_States(session)[ui::WindowId_Craft].window != nullptr;
+            if (windowOpen) {
+                if (craft.skillIndex == skill && craft.recipeIndex == recipe) {
+                    return CraftOpenResult::Opened; // already open for this recipe
+                }
+            } else if (operations.craftOpening != nullptr) {
+                return CraftOpenResult::Busy; // a craft window is still opening
+            }
+            operations.craftOpening = ui::detail::WindowCraft_OpenRecipe(session, skill, recipe, technique);
+            return CraftOpenResult::Opened;
+        }
+    }
+    return CraftOpenResult::NoRecipe;
+}
+
+int ReadCraftRecipeCost(session::ClientSession& session)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Craft);
+    const auto& craft = session.UiFrame().native.craft;
+    if (window == nullptr || (window->state & 0x8000u) != 0 || craft.selectionMode != 0) {
+        return -1;
+    }
+    const auto& record = session.WorldScene().playerSkills.skills[craft.skillIndex];
+    return record.recipes8E8[craft.recipeIndex].value04 * record.fpReduce / 100;
+}
+
+namespace {
+
+ui::WindowInstance* OpenNpcDialogWindow(session::ClientSession& session)
+{
+    const int type = session.WorldScene().npcDialog.type;
+    if (type != 0 && type != 1 && type != 2) {
+        return nullptr; // only the plain text/selection dialogs (WindowDialog_OpenText)
+    }
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Dialog);
+    if (window == nullptr || (window->state & 0x8000u) != 0) {
+        return nullptr;
+    }
+    const auto& message = session.UiFrame().native.dialog.message;
+    if (message.reply == nullptr || message.lines == nullptr) {
+        return nullptr;
+    }
+    return window;
+}
+
+} // namespace
+
+bool ReadNpcDialog(session::ClientSession& session, NpcDialogInfo& info)
+{
+    if (OpenNpcDialogWindow(session) == nullptr) {
+        return false;
+    }
+    const auto& message = session.UiFrame().native.dialog.message;
+    info.type = session.WorldScene().npcDialog.type;
+    info.buttons = message.buttons;
+    info.firstSelectable = message.firstSelectableLine;
+    info.lines.clear();
+    for (int row = 0; row < message.lineCount; ++row) {
+        info.lines.push_back(text::ToGbk(message.lines[row].text));
+    }
+    return true;
+}
+
+// Same call the dialog window makes for a button click (WindowDialog_HandleButtons) or a
+// selectable line click (WindowDialog_HandleTextSelection), then marks the window closed the same
+// way. Dialogs with input fields are not supported.
+bool ReplyNpcDialog(session::ClientSession& session, const int button, const int row)
+{
+    auto* const window = OpenNpcDialogWindow(session);
+    if (window == nullptr) {
+        return false;
+    }
+    auto& message = session.UiFrame().native.dialog.message;
+    if (message.inputCount != 0) {
+        return false;
+    }
+    int replyRow = -1;
+    int replyButton = 0;
+    if (button != 0) {
+        if ((button & (button - 1)) != 0 || (message.buttons & button) == 0) {
+            return false; // exactly one button, and one the dialog shows
+        }
+        replyButton = button;
+    } else {
+        const int first = message.firstSelectableLine;
+        if (first <= 0 || row < first || row >= message.lineCount || message.lines[row].text.empty()) {
+            return false;
+        }
+        replyRow = row - first;
+    }
+    if (message.reply(session, replyButton, replyRow, message.inputTexts.data(), message.inputCount) == 0) {
+        return false;
+    }
+    window->state |= 0x8000u;
+    message.closeCallbackPending = 0;
+    return true;
+}
+
+void ListNearbyObjects(session::ClientSession& session, const int range, std::vector<NearbyObject>& out)
+{
+    out.clear();
+    const int px = PlayerX(session);
+    const int py = PlayerY(session);
+    const int upperBound = session.WorldScene().objectUpperBound;
+    auto& objects = *session.WorldScene().objects;
+    for (int index = 0; index < upperBound && index < static_cast<int>(objects.size()); ++index) {
+        const auto& record = objects[static_cast<std::size_t>(index)];
+        if (record.used == 0 || record.action == nullptr) {
+            continue;
+        }
+        const int x = static_cast<std::int32_t>(record.action->mapX1E0);
+        const int y = static_cast<std::int32_t>(record.action->mapY1F0);
+        if (std::max(std::abs(x - px), std::abs(y - py)) > range) {
+            continue;
+        }
+        out.push_back({x, y, static_cast<int>(record.category), record.objectIndex, text::ToGbk(record.name54)});
+    }
+}
+
+// Same packet as clicking an adjacent object (original 0x00470xxx talk path in SceneState):
+// player position plus the direction towards the target tile.
+bool TalkTo(session::ClientSession& session, const int x, const int y)
+{
+    const int px = PlayerX(session);
+    const int py = PlayerY(session);
+    const int dx = x - px;
+    const int dy = y - py;
+    if ((dx == 0 && dy == 0) || std::abs(dx) > 1 || std::abs(dy) > 1) {
+        return false;
+    }
+    if (world::detail::HasWorldObjectAt_4450D0(session, x, y, 7) == 0) {
+        return false;
+    }
+    const auto direction = static_cast<std::int32_t>(
+        world::GetEightWayMapDirection_46CDF0(static_cast<float>(dx), static_cast<float>(dy)));
+    const auto result = session.Connection().SendPositionDirectionInteraction(px, py, direction);
+    session.WorldScene().lastAdjacentInteractionTick = platform::ReadTickCount64();
+    return result == network::SendResult::Queued;
+}
+
+} // namespace cg::tweaks
