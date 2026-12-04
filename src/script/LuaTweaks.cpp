@@ -59,6 +59,15 @@
 //   Tweaks.Nearby([range]) -> { { x, y, category, index, name }, ... } map objects within range
 //                            (default 1) tiles of the player
 //   Tweaks.TalkTo(x, y)   -> true if sent: talks to the object on adjacent tile (x, y)
+//   Tweaks.Chat(text)     -> true if sent: sends a chat line (e.g. a server command like /bank)
+//                            without the Lua chat hooks
+//   Tweaks.Bank()         -> the 20 slots of the bank page shown ({ name, count, imageNo, memo, desc }
+//                            or false), or nil when the bank window is not open. No item ids: match
+//                            by name (and memo, where names repeat).
+//   Tweaks.BankPage(n)    -> true if sent: asks for bank page n (1, 2), like the page buttons
+//   Tweaks.BankTake(slot, i [, amount]) -> true if sent: bank slot 1..20 of the page shown to bag
+//                            item index i (9..28); amount -1 (default) = whole stack
+//   Tweaks.BankStore(i, slot [, amount]) -> true if sent: bag item i to bank slot 1..20
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
@@ -332,6 +341,77 @@ static int TweaksTalkTo(lua_State* L)
     return 1;
 }
 
+static int TweaksChat(lua_State* L)
+{
+    size_t len = 0;
+    const char* const text = luaL_checklstring(L, 1, &len);
+    lua_pushboolean(L, tweaks::SendChatLine(GetLuaConnection(L).Owner(), std::string(text, len)));
+    return 1;
+}
+
+static int TweaksBank(lua_State* L)
+{
+    std::vector<tweaks::BankItem> items;
+    if (!tweaks::ReadBank(GetLuaConnection(L).Owner(), items)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, static_cast<int>(items.size()), 0);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].used) {
+            lua_createtable(L, 0, 5);
+            lua_pushlstring(L, items[i].name.data(), items[i].name.size());
+            lua_setfield(L, -2, "name");
+            lua_pushinteger(L, items[i].count);
+            lua_setfield(L, -2, "count");
+            lua_pushinteger(L, items[i].imageNo);
+            lua_setfield(L, -2, "imageNo");
+            lua_pushlstring(L, items[i].memo.data(), items[i].memo.size());
+            lua_setfield(L, -2, "memo");
+            lua_pushlstring(L, items[i].description.data(), items[i].description.size());
+            lua_setfield(L, -2, "desc");
+        } else {
+            lua_pushboolean(L, 0);
+        }
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    return 1;
+}
+
+static int TweaksBankPage(lua_State* L)
+{
+    const int page = static_cast<int>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, tweaks::SelectBankPage(GetLuaConnection(L).Owner(), page));
+    return 1;
+}
+
+// Player.items index (9..28) <-> wire bag slot (8..27); bank slot 1..20 <-> 100..119.
+static int TweaksBankTake(lua_State* L)
+{
+    const int bankSlot = static_cast<int>(luaL_checkinteger(L, 1));
+    const int bagIndex = static_cast<int>(luaL_checkinteger(L, 2));
+    const int amount = static_cast<int>(luaL_optinteger(L, 3, -1));
+    if (bankSlot < 1 || bankSlot > 20 || bagIndex < 9 || bagIndex > 28) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, tweaks::MoveBankItem(GetLuaConnection(L).Owner(), bankSlot + 99, bagIndex - 1, amount));
+    return 1;
+}
+
+static int TweaksBankStore(lua_State* L)
+{
+    const int bagIndex = static_cast<int>(luaL_checkinteger(L, 1));
+    const int bankSlot = static_cast<int>(luaL_checkinteger(L, 2));
+    const int amount = static_cast<int>(luaL_optinteger(L, 3, -1));
+    if (bankSlot < 1 || bankSlot > 20 || bagIndex < 9 || bagIndex > 28) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, tweaks::MoveBankItem(GetLuaConnection(L).Owner(), bagIndex - 1, bankSlot + 99, amount));
+    return 1;
+}
+
 void RegLuaTweaks(lua_State* L)
 {
     lua_newtable(L);
@@ -369,6 +449,16 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "Nearby");
     lua_pushcfunction(L, SafeLuaCall<TweaksTalkTo>);
     lua_setfield(L, -2, "TalkTo");
+    lua_pushcfunction(L, SafeLuaCall<TweaksChat>);
+    lua_setfield(L, -2, "Chat");
+    lua_pushcfunction(L, SafeLuaCall<TweaksBank>);
+    lua_setfield(L, -2, "Bank");
+    lua_pushcfunction(L, SafeLuaCall<TweaksBankPage>);
+    lua_setfield(L, -2, "BankPage");
+    lua_pushcfunction(L, SafeLuaCall<TweaksBankTake>);
+    lua_setfield(L, -2, "BankTake");
+    lua_pushcfunction(L, SafeLuaCall<TweaksBankStore>);
+    lua_setfield(L, -2, "BankStore");
     lua_setglobal(L, "Tweaks");
 }
 

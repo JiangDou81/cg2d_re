@@ -163,6 +163,26 @@ struct NearbyObject {
 void ListNearbyObjects(session::ClientSession& session, int range, std::vector<NearbyObject>& out);
 // Talks to the object on the adjacent tile (x, y), like clicking it. True if sent.
 bool TalkTo(session::ClientSession& session, int x, int y);
+// Sends a chat line (GBK) as if typed, e.g. a server command such as /bank. True if sent.
+bool SendChatLine(session::ClientSession& session, const std::string& gbkText);
+
+// The bank window (window 41) shows one page of 20 slots; the server sends no item ids, only
+// image, count, name, memo and description.
+struct BankItem {
+    bool used = false;
+    int imageNo = 0;
+    int count = 0;
+    std::string name; // GBK
+    std::string memo; // GBK
+    std::string description; // GBK, lines joined with '\n'
+};
+// The 20 slots of the page shown, while the bank window is open.
+bool ReadBank(session::ClientSession& session, std::vector<BankItem>& items);
+// Asks the server for bank page `page` (1-based), like the page buttons. True if sent.
+bool SelectBankPage(session::ClientSession& session, int page);
+// Moves items like dragging them in the bank window: source/target are bag slots 8..27 or bank
+// slots 100..119 of the page shown (one of each); amount -1 for the whole stack. True if sent.
+bool MoveBankItem(session::ClientSession& session, int source, int target, int amount);
 
 // Windows always open at their default (Ctrl+F12) position (src/tweaks/WindowTweaks.cpp).
 // Called when a window starts its opening animation; does nothing if it is already open.
