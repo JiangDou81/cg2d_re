@@ -22,6 +22,10 @@
 //                            (rows with an item only), or nil when no recipe window is open
 //   Tweaks.CraftSelect(i) -> material row (1..5) the item went into, or nil if rejected.
 //                            `i` is the Player.items index of a bag item (9..28).
+//   Tweaks.CraftExecute() -> true if crafting started: presses 执行 (recipe mode, all materials
+//                            placed, enough MP; otherwise the window's own fail sound)
+//   Tweaks.CraftContinue() -> true if the window went back to recipe mode: presses 继续 on a
+//                            recipe craft result (not 装饰/精炼/打包)
 //   Tweaks.OnCraftResult = function() ... end
 //                           called when the craft window shows a craft result
 //   Tweaks.MoveItem(from, to) -> true if sent. Moves a whole bag stack onto another bag slot
@@ -196,6 +200,18 @@ static int TweaksCraftSelect(lua_State* L)
     return 1;
 }
 
+static int TweaksCraftExecute(lua_State* L)
+{
+    lua_pushboolean(L, tweaks::PressCraftExecute(GetLuaConnection(L).Owner()));
+    return 1;
+}
+
+static int TweaksCraftContinue(lua_State* L)
+{
+    lua_pushboolean(L, tweaks::PressCraftContinue(GetLuaConnection(L).Owner()));
+    return 1;
+}
+
 static int TweaksUseItemOnSelf(lua_State* L)
 {
     const int index = static_cast<int>(luaL_checkinteger(L, 1));
@@ -221,6 +237,10 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "CraftRecipe");
     lua_pushcfunction(L, SafeLuaCall<TweaksCraftSelect>);
     lua_setfield(L, -2, "CraftSelect");
+    lua_pushcfunction(L, SafeLuaCall<TweaksCraftExecute>);
+    lua_setfield(L, -2, "CraftExecute");
+    lua_pushcfunction(L, SafeLuaCall<TweaksCraftContinue>);
+    lua_setfield(L, -2, "CraftContinue");
     lua_pushcfunction(L, SafeLuaCall<TweaksMoveItem>);
     lua_setfield(L, -2, "MoveItem");
     lua_pushcfunction(L, SafeLuaCall<TweaksItemWork>);

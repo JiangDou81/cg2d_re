@@ -83,6 +83,56 @@ int SelectCraftMaterial(session::ClientSession& session, const int position)
     return -1;
 }
 
+namespace {
+
+constexpr ui::ElementId kButtonExecuteId = 26; // WindowCraftElementId::ButtonExecute_26
+constexpr ui::ElementId kButtonContinueId = 27; // WindowCraftElementId::ButtonContinue
+
+// Calls the element callback of a native craft window button as a left-click.
+ui::WindowInstance* PressButton(session::ClientSession& session, const ui::ElementId elementId)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Craft);
+    if (window == nullptr || (window->state & 0x8000u) != 0) {
+        return nullptr;
+    }
+    auto* const element = window->FindElementById(elementId);
+    if (element == nullptr || element->mouseCallback == nullptr) {
+        return nullptr;
+    }
+    static_cast<void>(element->mouseCallback(*window, elementId, ui::MouseFlag_LDownEvent));
+    return window;
+}
+
+} // namespace
+
+bool PressCraftExecute(session::ClientSession& session)
+{
+    if (!CraftRecipeWindowOpen(session)) {
+        return false;
+    }
+    return PressButton(session, kButtonExecuteId) != nullptr && session.UiFrame().native.craft.selectionMode == 1;
+}
+
+bool PressCraftContinue(session::ClientSession& session)
+{
+    auto& craft = session.UiFrame().native.craft;
+    if (craft.selectionMode != 2) {
+        return false;
+    }
+    // 继续 re-initializes by skill: only plain recipes go back to recipe mode (0); 装饰 255/606,
+    // 精炼 2025 and 打包 2026 use other modes and are not supported.
+    switch (session.WorldScene().playerSkills.skills[craft.skillIndex].skillId) {
+    case 255:
+    case 606:
+    case 2025:
+    case 2026:
+        return false;
+    default:
+        break;
+    }
+    return PressButton(session, kButtonContinueId) != nullptr && CraftRecipeWindowOpen(session);
+}
+
 
 namespace {
 
