@@ -78,6 +78,14 @@ bool ReadCraftRecipe(session::ClientSession& session, int& skillId, CraftRecipeM
 // only (no gems). Returns the material row it fills (0..4), or -1 if it was rejected.
 int SelectCraftMaterial(session::ClientSession& session, int position);
 
+// Continuous crafting (连续执行 button, policy in luaUI/modules/tweaks.lua). Both press the
+// native button of the craft window, i.e. call its element callback with a left-click, so
+// every check, sound and state change is the window's own.
+// 执行 in recipe mode: returns true if crafting started (all materials placed, enough MP).
+bool PressCraftExecute(session::ClientSession& session);
+// 继续 on a recipe craft result: returns true if the window is back in recipe mode.
+bool PressCraftContinue(session::ClientSession& session);
+
 // Single-item mode of the craft window (技能 鉴定 219/2033, 武器修理 217/2031, 防具修理 218/2032).
 // Called at the end of the item-work initialization, i.e. when the window opens and when
 // 继续 resets it after a result. Calls the Lua function stored in `Tweaks.OnItemWorkReady`.
