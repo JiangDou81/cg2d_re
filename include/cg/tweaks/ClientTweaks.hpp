@@ -122,4 +122,8 @@ bool HandleShopQuantityButton(ui::WindowInstance& window, std::int32_t row, std:
 // Called after the -/+ handlers set their hover hint; appends the shortcut help to it.
 void DecorateShopQuantityHint(ui::WindowInstance& window, std::int32_t state, bool increase);
 
+// Windows always open at their default (Ctrl+F12) position (src/tweaks/WindowTweaks.cpp).
+// Called when a window starts its opening animation; does nothing if it is already open.
+void ResetWindowOpenPosition(session::ClientSession& session, std::int32_t id);
+
 } // namespace cg::tweaks

@@ -11,6 +11,7 @@
 #include "../script/LuaUI.hpp"
 #include "cg/Yobi/YobiRuntime.hpp"
 #include "cg/audio/LegacyAudio.hpp"
+#include "cg/tweaks/ClientTweaks.hpp" // personal-tweaks
 #include "../world/AlbumState.hpp"
 #include "../world/ChatHistory.hpp"
 #include "../world/MailState.hpp"
@@ -4826,6 +4827,7 @@ cg::yobi::YobiAction* WindowRuntime_CreateAnimation(
             states[id].y = platform::RandomRange_46FAF0(platform::gWindowHeight - 20 - height, platform::gWindowHeight - height);
         }
     }
+    tweaks::ResetWindowOpenPosition(session, id); // personal-tweaks
     WindowInstance* const window = states[id].window;
     std::int32_t x;
     std::int32_t y;
