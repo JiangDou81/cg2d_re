@@ -1,5 +1,6 @@
 #include "cg/network/CgConnection.hpp"
 #include "cg/session/ClientSession.hpp"
+#include "cg/tweaks/ClientTweaks.hpp" // personal-tweaks
 #include "../WindowRuntimeInternal.hpp"
 #include "cg/Yobi/YobiRuntime.hpp"
 #include "../../world/PlayerState.hpp"
@@ -322,6 +323,7 @@ void WindowItemUse_ReceiveAttributeTargetReply(cg::network::CgConnection& connec
     if (world::ReadRippleGateOnce(connection.Owner()) != 0) {
         return;
     }
+    if (tweaks::ConsumeItemTargetReply(connection.Owner())) return; // personal-tweaks
     static_cast<void>(detail::WindowItemUse_ReceiveAttributeTargets(connection.Owner(), text));
 }
 
