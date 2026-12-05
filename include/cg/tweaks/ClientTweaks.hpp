@@ -140,7 +140,8 @@ CraftOpenResult OpenCraftRecipe(session::ClientSession& session, int itemId);
 // MP the open recipe costs (as the window checks it), or -1 when no recipe window is open.
 int ReadCraftRecipeCost(session::ClientSession& session);
 
-// The NPC text/selection dialog (types 0, 1, 2) once its window is open.
+// The NPC text/selection dialog (types 0, 1, 2) once its window is open (window 37, or 36).
+// See docs/batchcraft.md in the game folder.
 struct NpcDialogInfo {
     int type = -1;
     int buttons = 0;          // bit mask: 1 OK, 2 cancel, 4 yes, 8 no, 16 back, 32 next
@@ -161,7 +162,8 @@ struct NearbyObject {
 };
 // Map objects (characters, NPCs, ground items) within `range` tiles of the player.
 void ListNearbyObjects(session::ClientSession& session, int range, std::vector<NearbyObject>& out);
-// Talks to the object on the adjacent tile (x, y), like clicking it. True if sent.
+// Talks to the object on the adjacent tile (x, y), like clicking it: turns toward it first (the
+// server talks to what the character faces), then sends the talk request. True if sent.
 bool TalkTo(session::ClientSession& session, int x, int y);
 // Sends a chat line (GBK) as if typed, e.g. a server command such as /bank. True if sent.
 bool SendChatLine(session::ClientSession& session, const std::string& gbkText);

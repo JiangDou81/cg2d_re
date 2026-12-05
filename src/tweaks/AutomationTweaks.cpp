@@ -198,8 +198,9 @@ void ListNearbyObjects(session::ClientSession& session, const int range, std::ve
     }
 }
 
-// Same packet as clicking an adjacent object (original 0x00470xxx talk path in SceneState):
-// player position plus the direction towards the target tile.
+// Same packets as clicking an adjacent object: the turn of TurnPlayerTowardCursorTarget_46B370, then
+// the talk request of RequestAdjacentWorldInteraction_51B3E0 (player position plus the direction
+// towards the target tile).
 bool TalkTo(session::ClientSession& session, const int x, const int y)
 {
     const int px = PlayerX(session);

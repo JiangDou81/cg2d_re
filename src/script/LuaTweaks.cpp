@@ -58,7 +58,8 @@
 //                            the clickable line `line` (index in lines). Closes the window.
 //   Tweaks.Nearby([range]) -> { { x, y, category, index, name }, ... } map objects within range
 //                            (default 1) tiles of the player
-//   Tweaks.TalkTo(x, y)   -> true if sent: talks to the object on adjacent tile (x, y)
+//   Tweaks.TalkTo(x, y)   -> true if sent: turns toward the object on adjacent tile (x, y) and
+//                            talks to it, like a click
 //   Tweaks.Chat(text)     -> true if sent: sends a chat line (e.g. a server command like /bank)
 //                            without the Lua chat hooks
 //   Tweaks.Bank()         -> the 20 slots of the bank page shown ({ name, count, imageNo, memo, desc }
