@@ -56,6 +56,11 @@
 //                            clickable line (0: none). Lines are GBK strings.
 //   Tweaks.DialogReply(button [, line]) -> true if sent: clicks that button, or with button 0
 //                            the clickable line `line` (index in lines). Closes the window.
+//   Tweaks.NpcWindow()    -> { type, request, target [, currency, items = { name, ... }] } for the
+//                            NPC window the server opened last (any type; 27 exchange choice,
+//                            28 item exchange shop with its offered item names), else nil
+//   Tweaks.NpcWindowReply(button, text) -> true if sent: replies to that window with GBK `text`
+//                            (button 0 for a choice/list), closes the shop choice / shop window
 //   Tweaks.Nearby([range]) -> { { x, y, category, index, name }, ... } map objects within range
 //                            (default 1) tiles of the player
 //   Tweaks.TalkTo(x, y)   -> true if sent: turns toward the object on adjacent tile (x, y) and
@@ -310,6 +315,42 @@ static int TweaksDialogReply(lua_State* L)
     return 1;
 }
 
+static int TweaksNpcWindow(lua_State* L)
+{
+    tweaks::NpcWindowInfo info;
+    if (!tweaks::ReadNpcWindow(GetLuaConnection(L).Owner(), info)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 5);
+    lua_pushinteger(L, info.type);
+    lua_setfield(L, -2, "type");
+    lua_pushinteger(L, info.request);
+    lua_setfield(L, -2, "request");
+    lua_pushinteger(L, info.target);
+    lua_setfield(L, -2, "target");
+    if (info.type == 28) {
+        lua_pushinteger(L, info.currencyItemId);
+        lua_setfield(L, -2, "currency");
+        lua_createtable(L, static_cast<int>(info.items.size()), 0);
+        for (std::size_t i = 0; i < info.items.size(); ++i) {
+            lua_pushlstring(L, info.items[i].data(), info.items[i].size());
+            lua_rawseti(L, -2, static_cast<int>(i + 1));
+        }
+        lua_setfield(L, -2, "items");
+    }
+    return 1;
+}
+
+static int TweaksNpcWindowReply(lua_State* L)
+{
+    const int button = static_cast<int>(luaL_checkinteger(L, 1));
+    std::size_t length = 0;
+    const char* const text = luaL_checklstring(L, 2, &length);
+    lua_pushboolean(L, tweaks::ReplyNpcWindow(GetLuaConnection(L).Owner(), button, std::string(text, length)));
+    return 1;
+}
+
 static int TweaksNearby(lua_State* L)
 {
     const int range = static_cast<int>(luaL_optinteger(L, 1, 1));
@@ -446,6 +487,10 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "Dialog");
     lua_pushcfunction(L, SafeLuaCall<TweaksDialogReply>);
     lua_setfield(L, -2, "DialogReply");
+    lua_pushcfunction(L, SafeLuaCall<TweaksNpcWindow>);
+    lua_setfield(L, -2, "NpcWindow");
+    lua_pushcfunction(L, SafeLuaCall<TweaksNpcWindowReply>);
+    lua_setfield(L, -2, "NpcWindowReply");
     lua_pushcfunction(L, SafeLuaCall<TweaksNearby>);
     lua_setfield(L, -2, "Nearby");
     lua_pushcfunction(L, SafeLuaCall<TweaksTalkTo>);

@@ -153,6 +153,20 @@ bool ReadNpcDialog(session::ClientSession& session, NpcDialogInfo& info);
 // (0-based index into lines, at or after firstSelectable). Closes the window. True if sent.
 bool ReplyNpcDialog(session::ClientSession& session, int button, int row);
 
+// Whatever NPC window the server opened last (npcDialog: any window type, e.g. 27 the exchange
+// choice and 28 the item exchange shop of the bar-pressing NPCs). type -1: none.
+struct NpcWindowInfo {
+    int type = -1;
+    int request = 0;   // the server's sequence number for the reply
+    int target = 0;    // the NPC's object index
+    int currencyItemId = 0;          // type 28: the item paid with
+    std::vector<std::string> items;  // type 28: names of the items offered (GBK), row order
+};
+bool ReadNpcWindow(session::ClientSession& session, NpcWindowInfo& info);
+// Sends `gbkText` as the reply to that window with `button` (0 for a choice or a list), as the
+// window's own click would, and closes the shop choice / shop window (52, 53) if open. True if sent.
+bool ReplyNpcWindow(session::ClientSession& session, int button, const std::string& gbkText);
+
 struct NearbyObject {
     int x = 0;
     int y = 0;

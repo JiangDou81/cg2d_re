@@ -177,6 +177,48 @@ bool ReplyNpcDialog(session::ClientSession& session, const int button, const int
     return true;
 }
 
+bool ReadNpcWindow(session::ClientSession& session, NpcWindowInfo& info)
+{
+    const auto& npcDialog = session.WorldScene().npcDialog;
+    info = {};
+    if (npcDialog.type < 0) {
+        return false;
+    }
+    info.type = npcDialog.type;
+    info.request = npcDialog.request;
+    info.target = npcDialog.target;
+    const auto& shop = session.UiFrame().native.shop;
+    if (npcDialog.type == 28 && ui::WindowRuntime_FindInstance(session, ui::WindowId_Shop) != nullptr) {
+        info.currencyItemId = shop.currencyItemId;
+        for (std::int32_t index = 0; index < shop.itemCount && index < ui::detail::kShopCatalogCapacity; ++index) {
+            info.items.push_back(text::ToGbk(shop.items[index].name));
+        }
+    }
+    return true;
+}
+
+// Same reply the shop choice / shop windows send (WindowShopChoice_SendReply, WindowShop 确定):
+// SendDialogResponse to npcDialog's request and target, then the window is marked closed.
+bool ReplyNpcWindow(session::ClientSession& session, const int button, const std::string& gbkText)
+{
+    const auto& npcDialog = session.WorldScene().npcDialog;
+    if (npcDialog.type < 0) {
+        return false;
+    }
+    std::wstring buffer = text::FromGbkWide(gbkText.c_str());
+    const std::wstring reply = input::EscapeTextAndNotify(buffer, 1024);
+    if (session.Connection().SendDialogResponse(PlayerX(session), PlayerY(session), npcDialog.request,
+            npcDialog.target, button, reply) != network::SendResult::Queued) {
+        return false;
+    }
+    for (const auto id : {ui::WindowId_ShopChoice, ui::WindowId_Shop}) {
+        if (auto* const window = ui::WindowRuntime_FindInstance(session, id)) {
+            window->state |= 0x8000u;
+        }
+    }
+    return true;
+}
+
 void ListNearbyObjects(session::ClientSession& session, const int range, std::vector<NearbyObject>& out)
 {
     out.clear();
