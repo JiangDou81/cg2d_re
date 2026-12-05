@@ -197,7 +197,8 @@ bool ReadBank(session::ClientSession& session, std::vector<BankItem>& items);
 // Asks the server for bank page `page` (1-based), like the page buttons. True if sent.
 bool SelectBankPage(session::ClientSession& session, int page);
 // Moves items like dragging them in the bank window: source/target are bag slots 8..27 or bank
-// slots 100..119 of the page shown (one of each); amount -1 for the whole stack. True if sent.
+// slots 100..119 of the page shown (bag<->bank, or bank<->bank on that page); amount -1 for the
+// whole stack. True if sent.
 bool MoveBankItem(session::ClientSession& session, int source, int target, int amount);
 
 // Windows always open at their default (Ctrl+F12) position (src/tweaks/WindowTweaks.cpp).
