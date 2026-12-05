@@ -340,14 +340,15 @@ bool SelectBankPage(session::ClientSession& session, const int page)
 
 // Same reply the bank window sends for a drag or a quantity choice (WindowItem_RequestTransferQuantity):
 // "I|source|target|amount" with bag slots 8..27 and bank slots 100..119 (current page), amount -1 for the
-// whole stack.
+// whole stack. Bank to bank on the page shown is a drop inside the bank grid (WindowBank_HandleStoredItems).
 bool MoveBankItem(session::ClientSession& session, const int source, const int target, const int amount)
 {
     const bool sourceBag = source >= 8 && source < 28;
     const bool sourceBank = source >= 100 && source < 120;
     const bool targetBag = target >= 8 && target < 28;
     const bool targetBank = target >= 100 && target < 120;
-    if (!((sourceBag && targetBank) || (sourceBank && targetBag)) || amount == 0 || amount < -1) {
+    if (!((sourceBag && targetBank) || (sourceBank && targetBag) || (sourceBank && targetBank && source != target))
+        || amount == 0 || amount < -1) {
         return false;
     }
     if (OpenBankWindow(session) == nullptr) {

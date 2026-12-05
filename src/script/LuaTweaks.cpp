@@ -28,9 +28,10 @@
 //                            recipe craft result (not 装饰/精炼/打包)
 //   Tweaks.OnCraftResult = function() ... end
 //                           called when the craft window shows a craft result
-//   Tweaks.MoveItem(from, to) -> true if sent. Moves a whole bag stack onto another bag slot
-//                            (Player.items indices 9..28), like dragging it in the bag: the
+//   Tweaks.MoveItem(from, to [, amount]) -> true if sent. Moves a whole bag stack onto another
+//                            bag slot (Player.items indices 9..28), like dragging it in the bag: the
 //                            server merges equal stacks, swaps others, moves into empty slots.
+//                            `amount` (default -1, whole stack) splits that many into an empty slot.
 //
 // 鉴定/修理 item auto-pick (craft window single-item mode, policy in luaUI/modules/tweaks.lua):
 //   Tweaks.OnItemWorkReady = function() ... end
@@ -74,6 +75,8 @@
 //   Tweaks.BankTake(slot, i [, amount]) -> true if sent: bank slot 1..20 of the page shown to bag
 //                            item index i (9..28); amount -1 (default) = whole stack
 //   Tweaks.BankStore(i, slot [, amount]) -> true if sent: bag item i to bank slot 1..20
+//   Tweaks.BankMove(from, to [, amount]) -> true if sent: bank slot to bank slot (1..20) of the page
+//                            shown, like a drop inside the bank grid
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
@@ -181,13 +184,15 @@ static int TweaksMoveItem(lua_State* L)
 {
     const int from = static_cast<int>(luaL_checkinteger(L, 1));
     const int to = static_cast<int>(luaL_checkinteger(L, 2));
+    const int amount = static_cast<int>(luaL_optinteger(L, 3, -1));
     constexpr int kBagFirst = 9;
     constexpr int kBagLast = 28;
-    if (from < kBagFirst || from > kBagLast || to < kBagFirst || to > kBagLast || from == to) {
+    if (from < kBagFirst || from > kBagLast || to < kBagFirst || to > kBagLast || from == to
+        || amount == 0 || amount < -1) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    const auto result = GetLuaConnection(L).MoveItemStackRequest(from - 1, to - 1, -1);
+    const auto result = GetLuaConnection(L).MoveItemStackRequest(from - 1, to - 1, amount);
     lua_pushboolean(L, result == network::SendResult::Queued);
     return 1;
 }
@@ -454,6 +459,19 @@ static int TweaksBankStore(lua_State* L)
     return 1;
 }
 
+static int TweaksBankMove(lua_State* L)
+{
+    const int from = static_cast<int>(luaL_checkinteger(L, 1));
+    const int to = static_cast<int>(luaL_checkinteger(L, 2));
+    const int amount = static_cast<int>(luaL_optinteger(L, 3, -1));
+    if (from < 1 || from > 20 || to < 1 || to > 20 || from == to) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, tweaks::MoveBankItem(GetLuaConnection(L).Owner(), from + 99, to + 99, amount));
+    return 1;
+}
+
 void RegLuaTweaks(lua_State* L)
 {
     lua_newtable(L);
@@ -505,6 +523,8 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "BankTake");
     lua_pushcfunction(L, SafeLuaCall<TweaksBankStore>);
     lua_setfield(L, -2, "BankStore");
+    lua_pushcfunction(L, SafeLuaCall<TweaksBankMove>);
+    lua_setfield(L, -2, "BankMove");
     lua_setglobal(L, "Tweaks");
 }
 
