@@ -242,15 +242,22 @@ void ListNearbyObjects(session::ClientSession& session, const int range, std::ve
 
 // Same packets as clicking an adjacent object: the turn of TurnPlayerTowardCursorTarget_46B370, then
 // the talk request of RequestAdjacentWorldInteraction_51B3E0 (player position plus the direction
-// towards the target tile).
+// towards the target tile). The request names no target, only a direction, so an object 2 tiles away
+// in one of the 8 directions (an NPC behind a shop counter) is allowed too: the server decides what
+// that direction reaches. The native click only talks to adjacent objects.
 bool TalkTo(session::ClientSession& session, const int x, const int y)
 {
     const int px = PlayerX(session);
     const int py = PlayerY(session);
     const int dx = x - px;
     const int dy = y - py;
-    if ((dx == 0 && dy == 0) || std::abs(dx) > 1 || std::abs(dy) > 1) {
+    const int adx = std::abs(dx);
+    const int ady = std::abs(dy);
+    if ((dx == 0 && dy == 0) || adx > 2 || ady > 2) {
         return false;
+    }
+    if ((adx == 2 || ady == 2) && !(dx == 0 || dy == 0 || adx == ady)) {
+        return false; // 2 tiles away only in a straight line or an exact diagonal
     }
     if (world::detail::HasWorldObjectAt_4450D0(session, x, y, 7) == 0) {
         return false;
