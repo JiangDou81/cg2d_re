@@ -160,7 +160,8 @@ struct NpcWindowInfo {
     int request = 0;   // the server's sequence number for the reply
     int target = 0;    // the NPC's object index
     int currencyItemId = 0;          // type 28: the item paid with
-    std::vector<std::string> items;  // type 28: names of the items offered (GBK), row order
+    std::vector<std::string> items;  // types 6 and 28: names of the items offered (GBK), row order
+    std::vector<int> prices;         // types 6 and 28: price of each row (type 6: gold)
 };
 bool ReadNpcWindow(session::ClientSession& session, NpcWindowInfo& info);
 // Sends `gbkText` as the reply to that window with `button` (0 for a choice or a list), as the

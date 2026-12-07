@@ -188,10 +188,12 @@ bool ReadNpcWindow(session::ClientSession& session, NpcWindowInfo& info)
     info.request = npcDialog.request;
     info.target = npcDialog.target;
     const auto& shop = session.UiFrame().native.shop;
-    if (npcDialog.type == 28 && ui::WindowRuntime_FindInstance(session, ui::WindowId_Shop) != nullptr) {
+    if ((npcDialog.type == 6 || npcDialog.type == 28) // 6: buy list
+        && ui::WindowRuntime_FindInstance(session, ui::WindowId_Shop) != nullptr) {
         info.currencyItemId = shop.currencyItemId;
         for (std::int32_t index = 0; index < shop.itemCount && index < ui::detail::kShopCatalogCapacity; ++index) {
             info.items.push_back(text::ToGbk(shop.items[index].name));
+            info.prices.push_back(shop.items[index].price);
         }
     }
     return true;
