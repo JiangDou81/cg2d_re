@@ -57,9 +57,11 @@
 //                            clickable line (0: none). Lines are GBK strings.
 //   Tweaks.DialogReply(button [, line]) -> true if sent: clicks that button, or with button 0
 //                            the clickable line `line` (index in lines). Closes the window.
-//   Tweaks.NpcWindow()    -> { type, request, target [, currency, items = { name, ... }] } for the
-//                            NPC window the server opened last (any type; 27 exchange choice,
-//                            28 item exchange shop with its offered item names), else nil
+//   Tweaks.NpcWindow()    -> { type, request, target [, currency], [items = { name, ... },
+//                            prices = { n, ... }] } for the NPC window the server opened last (any
+//                            type; 5 buy/sell choice, 6 buy list, 7 sell list, 27 exchange choice,
+//                            28 item exchange shop). items/prices: types 6 and 28, row order; a
+//                            type 6 reply is `row|count|...` with row 0-based
 //   Tweaks.NpcWindowReply(button, text) -> true if sent: replies to that window with GBK `text`
 //                            (button 0 for a choice/list), closes the shop choice / shop window
 //   Tweaks.Nearby([range]) -> { { x, y, category, index, name }, ... } map objects within range
@@ -335,15 +337,23 @@ static int TweaksNpcWindow(lua_State* L)
     lua_setfield(L, -2, "request");
     lua_pushinteger(L, info.target);
     lua_setfield(L, -2, "target");
-    if (info.type == 28) {
-        lua_pushinteger(L, info.currencyItemId);
-        lua_setfield(L, -2, "currency");
+    if (info.type == 6 || info.type == 28) {
+        if (info.type == 28) {
+            lua_pushinteger(L, info.currencyItemId);
+            lua_setfield(L, -2, "currency");
+        }
         lua_createtable(L, static_cast<int>(info.items.size()), 0);
         for (std::size_t i = 0; i < info.items.size(); ++i) {
             lua_pushlstring(L, info.items[i].data(), info.items[i].size());
             lua_rawseti(L, -2, static_cast<int>(i + 1));
         }
         lua_setfield(L, -2, "items");
+        lua_createtable(L, static_cast<int>(info.prices.size()), 0);
+        for (std::size_t i = 0; i < info.prices.size(); ++i) {
+            lua_pushinteger(L, info.prices[i]);
+            lua_rawseti(L, -2, static_cast<int>(i + 1));
+        }
+        lua_setfield(L, -2, "prices");
     }
     return 1;
 }
