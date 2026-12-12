@@ -196,6 +196,17 @@ bool ReadNpcWindow(session::ClientSession& session, NpcWindowInfo& info)
             info.prices.push_back(shop.items[index].price);
         }
     }
+    if (npcDialog.type == 7 // 7: sell list (WindowShop_OpenSell fills the first 20 rows)
+        && ui::WindowRuntime_FindInstance(session, ui::WindowId_Shop) != nullptr) {
+        for (std::int32_t index = 0; index < 20; ++index) {
+            const auto& item = shop.items[index];
+            if (item.used == 0) {
+                continue;
+            }
+            info.sell.push_back({item.inventoryIndex, item.count, item.maximum, item.price, item.allowed != 0,
+                text::ToGbk(item.name)});
+        }
+    }
     return true;
 }
 

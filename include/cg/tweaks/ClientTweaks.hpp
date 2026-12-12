@@ -162,6 +162,15 @@ struct NpcWindowInfo {
     int currencyItemId = 0;          // type 28: the item paid with
     std::vector<std::string> items;  // types 6 and 28: names of the items offered (GBK), row order
     std::vector<int> prices;         // types 6 and 28: price of each row (type 6: gold)
+    struct SellRow {
+        int slot = 0;      // wire bag slot 8..27 (Player.items index - 1)
+        int count = 0;     // the server's count field for the row
+        int maximum = 0;   // most units the row sells at once (the native window's default choice)
+        int price = 0;     // gold per unit
+        bool allowed = false; // false: the NPC does not buy this item
+        std::string name;  // GBK
+    };
+    std::vector<SellRow> sell;       // type 7: the bag items offered, as the sell window lists them
 };
 bool ReadNpcWindow(session::ClientSession& session, NpcWindowInfo& info);
 // Sends `gbkText` as the reply to that window with `button` (0 for a choice or a list), as the
