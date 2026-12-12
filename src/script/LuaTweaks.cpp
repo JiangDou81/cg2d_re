@@ -61,7 +61,9 @@
 //                            prices = { n, ... }] } for the NPC window the server opened last (any
 //                            type; 5 buy/sell choice, 6 buy list, 7 sell list, 27 exchange choice,
 //                            28 item exchange shop). items/prices: types 6 and 28, row order; a
-//                            type 6 reply is `row|count|...` with row 0-based
+//                            type 6 reply is `row|count|...` with row 0-based. sell (type 7) =
+//                            { { slot, count, maximum, price, allowed, name }, ... }, slot the wire
+//                            bag slot 8..27; a type 7 reply is `slot|units|...`, units <= maximum
 //   Tweaks.NpcWindowReply(button, text) -> true if sent: replies to that window with GBK `text`
 //                            (button 0 for a choice/list), closes the shop choice / shop window
 //   Tweaks.Nearby([range]) -> { { x, y, category, index, name }, ... } map objects within range
@@ -354,6 +356,27 @@ static int TweaksNpcWindow(lua_State* L)
             lua_rawseti(L, -2, static_cast<int>(i + 1));
         }
         lua_setfield(L, -2, "prices");
+    }
+    if (info.type == 7) {
+        lua_createtable(L, static_cast<int>(info.sell.size()), 0);
+        for (std::size_t i = 0; i < info.sell.size(); ++i) {
+            const auto& row = info.sell[i];
+            lua_createtable(L, 0, 6);
+            lua_pushinteger(L, row.slot);
+            lua_setfield(L, -2, "slot");
+            lua_pushinteger(L, row.count);
+            lua_setfield(L, -2, "count");
+            lua_pushinteger(L, row.maximum);
+            lua_setfield(L, -2, "maximum");
+            lua_pushinteger(L, row.price);
+            lua_setfield(L, -2, "price");
+            lua_pushboolean(L, row.allowed ? 1 : 0);
+            lua_setfield(L, -2, "allowed");
+            lua_pushlstring(L, row.name.data(), row.name.size());
+            lua_setfield(L, -2, "name");
+            lua_rawseti(L, -2, static_cast<int>(i + 1));
+        }
+        lua_setfield(L, -2, "sell");
     }
     return 1;
 }
