@@ -14,12 +14,15 @@
 
 // Trade window "trade everything" button (personal-tweaks branch only).
 //
-// Adds a button to the bottom-left of the trade window (window 43). Depending on the trade
-// state it:
+// Adds two buttons to the bottom-left of the trade window (window 43). The first, depending
+// on the trade state:
 //   not yet offered  -> "交易所有物品": selects every tradeable bag item (like double-clicking
 //                       each one), sends the offer like 取出物件, and turns on auto-confirm.
 //   offered          -> "自动确认": turns on auto-confirm for an offer made by hand.
 //   auto-confirm on  -> "自动确认中": click to turn it off.
+// The second, "接受交易", is shown only before offering: it sends the offer with nothing
+// added from the bag (only what was selected by hand, normally nothing) and turns on
+// auto-confirm, so whatever the other side offers is accepted.
 // With auto-confirm on, the client sends 确认交易 as soon as the other side has offered
 // (same conditions and 500 ms gate as the confirm button). It stays on until our offer is
 // withdrawn or the window closes, so it confirms again if the other side changes its offer.
@@ -33,10 +36,14 @@ namespace {
 
 constexpr ui::ElementId kButtonTextId = 0x7EA0;
 constexpr ui::ElementId kButtonBackId = 0x7EA1;
+constexpr ui::ElementId kAcceptTextId = 0x7EA2;
+constexpr ui::ElementId kAcceptBackId = 0x7EA3;
 constexpr ui::ElementId kOfferScrollId = 14; // WindowTradeElementId::HandleVerticalScroll_14
 constexpr int kButtonX = 18;
 constexpr int kButtonY = 309;
 constexpr int kButtonW = 100;
+constexpr int kAcceptX = kButtonX + kButtonW + 6;
+constexpr int kAcceptW = 70;
 constexpr int kButtonH = 17;
 constexpr int kBagFirst = 8;
 constexpr int kBagSize = 20;
@@ -114,6 +121,23 @@ void PublishOffer(ui::WindowInstance& window)
     static_cast<void>(audio::PlaySe_52C450(session, 51, 320));
 }
 
+std::int32_t AcceptCallback(ui::WindowInstance& window, ui::ElementId, const std::int32_t state)
+{
+    auto& session = *window.ownerSession;
+    if (CurrentMode(session) != ButtonMode::TradeAll) {
+        return 0;
+    }
+    if ((state & ui::MouseFlag_Hover) != 0) {
+        session.UiFrame().hoverText = L"不放入物品直接公开，对方公开后自动确认交易。";
+    }
+    if ((state & ui::MouseFlag_LDownEvent) == 0) {
+        return 0;
+    }
+    PublishOffer(window);
+    gAutoConfirm[&session] = true;
+    return 1;
+}
+
 std::int32_t ButtonCallback(ui::WindowInstance& window, ui::ElementId, const std::int32_t state)
 {
     auto& session = *window.ownerSession;
@@ -155,9 +179,10 @@ std::int32_t ButtonCallback(ui::WindowInstance& window, ui::ElementId, const std
     return 1;
 }
 
-void AddButton(ui::WindowInstance& window)
+void AddButton(ui::WindowInstance& window, const ui::ElementId textId, const ui::ElementId backId, const int x,
+    const int width, const ui::WindowElementCallback callback)
 {
-    if (window.FindElementById(kButtonTextId) != nullptr || window.FindElementById(kButtonBackId) != nullptr) {
+    if (window.FindElementById(textId) != nullptr || window.FindElementById(backId) != nullptr) {
         return;
     }
     std::int32_t minSeq = 0;
@@ -166,11 +191,11 @@ void AddButton(ui::WindowInstance& window)
     }
     // Smaller seqNo is drawn in front: label in front of its background, both in front of the window.
     auto* const back = new ui::WindowCanvasData;
-    auto& backElement = ui::WindowRuntime_AddElement(window, kButtonBackId);
+    auto& backElement = ui::WindowRuntime_AddElement(window, backId);
     backElement.type = ui::WindowElementType_Canvas;
-    backElement.x = kButtonX;
+    backElement.x = x;
     backElement.y = kButtonY;
-    backElement.width = kButtonW;
+    backElement.width = width;
     backElement.height = kButtonH;
     backElement.visible = 0;
     backElement.seqNo = minSeq - 1;
@@ -182,38 +207,31 @@ void AddButton(ui::WindowInstance& window)
     text->style.font = 1;
     text->layout = ui::WindowTextLayout::Box;
     text->align = ui::WindowTextAlign::Center;
-    auto& textElement = ui::WindowRuntime_AddElement(window, kButtonTextId);
+    auto& textElement = ui::WindowRuntime_AddElement(window, textId);
     textElement.type = ui::WindowElementType_Text;
-    textElement.x = kButtonX;
+    textElement.x = x;
     textElement.y = kButtonY + 3;
-    textElement.width = kButtonW;
+    textElement.width = width;
     textElement.height = kButtonH - 3;
     textElement.visible = 0;
     textElement.seqNo = minSeq - 2;
     textElement.data.text = text;
-    textElement.mouseCallback = &ButtonCallback;
+    textElement.mouseCallback = callback;
 }
 
-void RefreshButton(ui::WindowInstance& window, const ButtonMode mode)
+// Shows or hides a button; when shown, sets its label and draws its background.
+void DrawButton(ui::WindowInstance& window, const ui::ElementId textId, const ui::ElementId backId, const bool visible,
+    const wchar_t* const label, std::uint32_t fill, const int width)
 {
-    auto* const textElement = window.FindElementById(kButtonTextId);
-    auto* const backElement = window.FindElementById(kButtonBackId);
+    auto* const textElement = window.FindElementById(textId);
+    auto* const backElement = window.FindElementById(backId);
     if (textElement == nullptr || backElement == nullptr) {
         return;
     }
-    const int visible = mode == ButtonMode::Hidden ? 0 : 1;
-    textElement->visible = visible;
-    backElement->visible = visible;
-    if (visible == 0) {
+    textElement->visible = visible ? 1 : 0;
+    backElement->visible = visible ? 1 : 0;
+    if (!visible) {
         return;
-    }
-    const wchar_t* label = L"交易所有物品";
-    std::uint32_t fill = 0xFF7A5A30u;
-    if (mode == ButtonMode::Arm) {
-        label = L"自动确认";
-    } else if (mode == ButtonMode::Armed) {
-        label = L"自动确认中…";
-        fill = 0xFF2F7A3Au;
     }
     if (textElement->mouseState != ui::WindowMouseState_None) {
         fill += 0x00202020u;
@@ -222,13 +240,27 @@ void RefreshButton(ui::WindowInstance& window, const ButtonMode mode)
     std::vector<ui::CanvasShape> shapes(2);
     shapes[0].type = render::CanvasShapeType::Rect;
     shapes[0].color = fill;
-    shapes[0].w = static_cast<float>(kButtonW);
+    shapes[0].w = static_cast<float>(width);
     shapes[0].h = static_cast<float>(kButtonH);
     shapes[1].type = render::CanvasShapeType::RectBorder;
     shapes[1].color = 0xFF3A2A12u;
-    shapes[1].w = static_cast<float>(kButtonW);
+    shapes[1].w = static_cast<float>(width);
     shapes[1].h = static_cast<float>(kButtonH);
     backElement->data.canvas->SetShapes(std::move(shapes));
+}
+
+void RefreshButtons(ui::WindowInstance& window, const ButtonMode mode)
+{
+    DrawButton(window, kAcceptTextId, kAcceptBackId, mode == ButtonMode::TradeAll, L"接受交易", 0xFF7A5A30u, kAcceptW);
+    const wchar_t* label = L"交易所有物品";
+    std::uint32_t fill = 0xFF7A5A30u;
+    if (mode == ButtonMode::Arm) {
+        label = L"自动确认";
+    } else if (mode == ButtonMode::Armed) {
+        label = L"自动确认中…";
+        fill = 0xFF2F7A3Au;
+    }
+    DrawButton(window, kButtonTextId, kButtonBackId, mode != ButtonMode::Hidden, label, fill, kButtonW);
 }
 
 void AutoConfirm(ui::WindowInstance& window)
@@ -266,10 +298,11 @@ void OnTradeWindowUpdate(ui::WindowInstance& window, const std::int32_t value)
     }
     if (value == -1) {
         gAutoConfirm[window.ownerSession] = false;
-        AddButton(window);
+        AddButton(window, kButtonTextId, kButtonBackId, kButtonX, kButtonW, &ButtonCallback);
+        AddButton(window, kAcceptTextId, kAcceptBackId, kAcceptX, kAcceptW, &AcceptCallback);
     }
     AutoConfirm(window);
-    RefreshButton(window, CurrentMode(*window.ownerSession));
+    RefreshButtons(window, CurrentMode(*window.ownerSession));
 }
 
 } // namespace cg::tweaks
