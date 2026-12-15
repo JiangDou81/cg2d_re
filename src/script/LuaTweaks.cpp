@@ -82,6 +82,20 @@
 //   Tweaks.BankStore(i, slot [, amount]) -> true if sent: bag item i to bank slot 1..20
 //   Tweaks.BankMove(from, to [, amount]) -> true if sent: bank slot to bank slot (1..20) of the page
 //                            shown, like a drop inside the bank grid
+//
+// Cooperative crafting (policy in luaUI/modules/coop.lua):
+//   Tweaks.TradeStart(x, y) -> true if sent: turns toward the player on tile (x, y) (adjacent or 2
+//                            tiles in the 8 directions) and sends the trade request
+//   Tweaks.Trade()        -> { partner, own, other, phase } while the trade window is open, else nil.
+//                            own/other: 0 nothing offered, 1 offered, 2 confirmed; phase 3 = both shown
+//   Tweaks.TradeOffer({ i, ... }) -> number of bag items (9..28) offered, or nil if not possible (only
+//                            before our offer). Sends the offer and auto-confirms once the other side
+//                            has offered. An empty table offers nothing (accepts what comes)
+//   Tweaks.TradeCancel()  -> true if the trade window was open (closing it cancels the trade)
+//   Tweaks.IpcOpen()      -> port, pid: this session's UDP socket on 127.0.0.1 (opened on first call,
+//                            then the same port), or nil on error
+//   Tweaks.IpcSend(port, data) -> true if sent (one datagram, at most 60000 bytes)
+//   Tweaks.IpcRecv()      -> { { port, data }, ... } every datagram waiting (non-blocking)
 namespace cg::script {
 
 static const char* CombatModeName(const tweaks::CombatMode mode)
@@ -506,8 +520,115 @@ static int TweaksBankMove(lua_State* L)
     return 1;
 }
 
+static int TweaksTradeStart(lua_State* L)
+{
+    const int x = static_cast<int>(luaL_checkinteger(L, 1));
+    const int y = static_cast<int>(luaL_checkinteger(L, 2));
+    lua_pushboolean(L, tweaks::StartTrade(GetLuaConnection(L).Owner(), x, y));
+    return 1;
+}
+
+static int TweaksTrade(lua_State* L)
+{
+    tweaks::TradeInfo info;
+    if (!tweaks::ReadTrade(GetLuaConnection(L).Owner(), info)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 4);
+    lua_pushlstring(L, info.partner.data(), info.partner.size());
+    lua_setfield(L, -2, "partner");
+    lua_pushinteger(L, info.own);
+    lua_setfield(L, -2, "own");
+    lua_pushinteger(L, info.other);
+    lua_setfield(L, -2, "other");
+    lua_pushinteger(L, info.phase);
+    lua_setfield(L, -2, "phase");
+    return 1;
+}
+
+static int TweaksTradeOffer(lua_State* L)
+{
+    std::vector<int> positions;
+    if (lua_istable(L, 1)) {
+        const int n = static_cast<int>(lua_objlen(L, 1));
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 1, i);
+            if (lua_isnumber(L, -1)) {
+                positions.push_back(static_cast<int>(lua_tointeger(L, -1)) - 9);
+            }
+            lua_pop(L, 1);
+        }
+    }
+    const int offered = tweaks::OfferTrade(GetLuaConnection(L).Owner(), positions);
+    if (offered < 0) {
+        lua_pushnil(L);
+    } else {
+        lua_pushinteger(L, offered);
+    }
+    return 1;
+}
+
+static int TweaksTradeCancel(lua_State* L)
+{
+    lua_pushboolean(L, tweaks::CancelTrade(GetLuaConnection(L).Owner()));
+    return 1;
+}
+
+static int TweaksIpcOpen(lua_State* L)
+{
+    const int port = tweaks::OpenIpc(GetLuaConnection(L).Owner());
+    if (port <= 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, port);
+    lua_pushinteger(L, static_cast<lua_Integer>(tweaks::IpcProcessId()));
+    return 2;
+}
+
+static int TweaksIpcSend(lua_State* L)
+{
+    const int port = static_cast<int>(luaL_checkinteger(L, 1));
+    std::size_t length = 0;
+    const char* const data = luaL_checklstring(L, 2, &length);
+    lua_pushboolean(L, tweaks::SendIpc(GetLuaConnection(L).Owner(), port, std::string(data, length)));
+    return 1;
+}
+
+static int TweaksIpcRecv(lua_State* L)
+{
+    std::vector<tweaks::IpcMessage> messages;
+    tweaks::ReceiveIpc(GetLuaConnection(L).Owner(), messages);
+    lua_createtable(L, static_cast<int>(messages.size()), 0);
+    for (std::size_t i = 0; i < messages.size(); ++i) {
+        lua_createtable(L, 0, 2);
+        lua_pushinteger(L, messages[i].port);
+        lua_setfield(L, -2, "port");
+        lua_pushlstring(L, messages[i].data.data(), messages[i].data.size());
+        lua_setfield(L, -2, "data");
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    return 1;
+}
+
 void RegLuaTweaks(lua_State* L)
 {
+    lua_newtable(L);
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeStart>);
+    lua_setfield(L, -2, "TradeStart");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTrade>);
+    lua_setfield(L, -2, "Trade");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeOffer>);
+    lua_setfield(L, -2, "TradeOffer");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeCancel>);
+    lua_setfield(L, -2, "TradeCancel");
+    lua_pushcfunction(L, SafeLuaCall<TweaksIpcOpen>);
+    lua_setfield(L, -2, "IpcOpen");
+    lua_pushcfunction(L, SafeLuaCall<TweaksIpcSend>);
+    lua_setfield(L, -2, "IpcSend");
+    lua_pushcfunction(L, SafeLuaCall<TweaksIpcRecv>);
+    lua_setfield(L, -2, "IpcRecv");
     lua_newtable(L);
     lua_pushcfunction(L, SafeLuaCall<TweaksGet>);
     lua_setfield(L, -2, "Get");
