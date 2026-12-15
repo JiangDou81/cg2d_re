@@ -13,7 +13,7 @@
 // Local message transport between game clients on this machine (personal-tweaks branch only).
 // One UDP socket per session, bound to 127.0.0.1 on a port the system picks. C++ only moves
 // datagrams; the protocol (addressing by port, acks, resends, heartbeats) lives in Lua
-// (luaUI/modules/coop.lua). Non-blocking: Lua drains it from a per-frame onUpdate, so no thread.
+// (luaUI/modules/cocraft.lua). Non-blocking: Lua drains it from a per-frame onUpdate, so no thread.
 namespace cg::tweaks {
 
 namespace {

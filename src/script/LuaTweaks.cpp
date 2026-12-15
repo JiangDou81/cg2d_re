@@ -83,7 +83,7 @@
 //   Tweaks.BankMove(from, to [, amount]) -> true if sent: bank slot to bank slot (1..20) of the page
 //                            shown, like a drop inside the bank grid
 //
-// Cooperative crafting (policy in luaUI/modules/coop.lua):
+// Cooperative crafting, /coCraft (policy in luaUI/modules/cocraft.lua):
 //   Tweaks.TradeStart(x, y) -> true if sent: turns toward the player on tile (x, y) (adjacent or 2
 //                            tiles in the 8 directions) and sends the trade request
 //   Tweaks.Trade()        -> { partner, own, other, phase } while the trade window is open, else nil.
