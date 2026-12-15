@@ -92,6 +92,10 @@
 //                            before our offer). Sends the offer and auto-confirms once the other side
 //                            has offered. An empty table offers nothing (accepts what comes)
 //   Tweaks.TradeCancel()  -> true if the trade window was open (closing it cancels the trade)
+//   Tweaks.TradeAllowed([on]) -> whether others may trade with us (status bar 允许交易); with a boolean,
+//                            sets it like the button (true if it is so, or the change was sent)
+//   Tweaks.TradeTargets() -> { name, ... } while the 请选择对象 list (window 44) is open, else nil
+//   Tweaks.TradeSelectTarget(name) -> true if that row was picked (sends the choice, opens the trade window)
 //   Tweaks.IpcOpen()      -> port, pid: this session's UDP socket on 127.0.0.1 (opened on first call,
 //                            then the same port), or nil on error
 //   Tweaks.IpcSend(port, data) -> true if sent (one datagram, at most 60000 bytes)
@@ -575,6 +579,40 @@ static int TweaksTradeCancel(lua_State* L)
     return 1;
 }
 
+static int TweaksTradeAllowed(lua_State* L)
+{
+    auto& session = GetLuaConnection(L).Owner();
+    if (!lua_isnoneornil(L, 1)) {
+        lua_pushboolean(L, tweaks::SetTradeAllowed(session, lua_toboolean(L, 1) != 0));
+        return 1;
+    }
+    lua_pushboolean(L, tweaks::TradeAllowed(session));
+    return 1;
+}
+
+static int TweaksTradeTargets(lua_State* L)
+{
+    std::vector<std::string> names;
+    if (!tweaks::ReadTradeTargets(GetLuaConnection(L).Owner(), names)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, static_cast<int>(names.size()), 0);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        lua_pushlstring(L, names[i].data(), names[i].size());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    return 1;
+}
+
+static int TweaksTradeSelectTarget(lua_State* L)
+{
+    std::size_t length = 0;
+    const char* const name = luaL_checklstring(L, 1, &length);
+    lua_pushboolean(L, tweaks::SelectTradeTarget(GetLuaConnection(L).Owner(), std::string(name, length)));
+    return 1;
+}
+
 static int TweaksIpcOpen(lua_State* L)
 {
     const int port = tweaks::OpenIpc(GetLuaConnection(L).Owner());
@@ -623,6 +661,12 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "TradeOffer");
     lua_pushcfunction(L, SafeLuaCall<TweaksTradeCancel>);
     lua_setfield(L, -2, "TradeCancel");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeAllowed>);
+    lua_setfield(L, -2, "TradeAllowed");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeTargets>);
+    lua_setfield(L, -2, "TradeTargets");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeSelectTarget>);
+    lua_setfield(L, -2, "TradeSelectTarget");
     lua_pushcfunction(L, SafeLuaCall<TweaksIpcOpen>);
     lua_setfield(L, -2, "IpcOpen");
     lua_pushcfunction(L, SafeLuaCall<TweaksIpcSend>);

@@ -7,6 +7,7 @@
 #include "cg/text/Encoding.hpp"
 #include "../ui/WindowRuntimeInternal.hpp"
 #include "../ui/controls/CanvasControl.hpp"
+#include "../world/PlayerState.hpp"
 #include "../world/WorldObjectState.hpp"
 #include "../world/WorldUpdateDependencies.hpp"
 
@@ -367,6 +368,54 @@ bool CancelTrade(session::ClientSession& session)
     }
     window->state |= 0x8000u; // closes it; WindowTrade_Release sends the cancel
     return true;
+}
+
+bool TradeAllowed(session::ClientSession& session)
+{
+    return (world::ReadPlayerOptions194LowByte(session) & 0x20u) != 0;
+}
+
+bool SetTradeAllowed(session::ClientSession& session, const bool allowed)
+{
+    if (TradeAllowed(session) == allowed) {
+        return true;
+    }
+    return world::ToggleTradePermission_473000(session) == network::SendResult::Queued;
+}
+
+bool ReadTradeTargets(session::ClientSession& session, std::vector<std::string>& names)
+{
+    names.clear();
+    if (ui::WindowRuntime_FindInstance(session, ui::WindowId_TradeTarget) == nullptr) {
+        return false;
+    }
+    const auto& targets = session.UiFrame().native.tradeTarget;
+    for (int i = 0; i < targets.count && i < static_cast<int>(targets.names.size()); ++i) {
+        names.push_back(text::ToGbk(targets.names[i]));
+    }
+    return true;
+}
+
+// Mirrors WindowTradeTarget_SelectRow (original 0x0049EF60) for the row with that name.
+bool SelectTradeTarget(session::ClientSession& session, const std::string& gbkName)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_TradeTarget);
+    if (window == nullptr) {
+        return false;
+    }
+    auto& targets = session.UiFrame().native.tradeTarget;
+    for (int i = 0; i < targets.count && i < static_cast<int>(targets.names.size()); ++i) {
+        if (text::ToGbk(targets.names[i]) != gbkName) {
+            continue;
+        }
+        if (targets.callback != nullptr) {
+            targets.callback(session, i, targets.names[i].data());
+        }
+        window->state |= 0x8000u;
+        static_cast<void>(audio::PlaySe_52C450(session, 57, 320));
+        return true;
+    }
+    return false;
 }
 
 void OnTradeWindowUpdate(ui::WindowInstance& window, const std::int32_t value)
