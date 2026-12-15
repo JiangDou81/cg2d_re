@@ -140,6 +140,14 @@ bool ReadTrade(session::ClientSession& session, TradeInfo& info);
 int OfferTrade(session::ClientSession& session, const std::vector<int>& positions);
 // Closes the trade window, which cancels the trade. False if it is not open.
 bool CancelTrade(session::ClientSession& session);
+// The 允许交易 option of the status bar (player option bit 0x20): others can trade with us only when on.
+bool TradeAllowed(session::ClientSession& session);
+// Turns it on or off like its status bar button (only sends when it differs). True if it is (or was sent) so.
+bool SetTradeAllowed(session::ClientSession& session, bool allowed);
+// The trade target list (window 44, 请选择对象) the server sends for a trade request: true while open.
+bool ReadTradeTargets(session::ClientSession& session, std::vector<std::string>& names);
+// Picks the row named `gbkName` like a click: sends the choice and opens the trade window. False if absent.
+bool SelectTradeTarget(session::ClientSession& session, const std::string& gbkName);
 
 // Turns the player toward tile (x, y), adjacent or 2 tiles away in a straight line or an exact
 // diagonal, and tells the server (src/tweaks/AutomationTweaks.cpp). False if out of range.
