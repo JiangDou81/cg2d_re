@@ -258,27 +258,28 @@ void ListNearbyObjects(session::ClientSession& session, const int range, std::ve
 // towards the target tile). The request names no target, only a direction, so an object 2 tiles away
 // in one of the 8 directions (an NPC behind a shop counter) is allowed too: the server decides what
 // that direction reaches. The native click only talks to adjacent objects.
-bool TalkTo(session::ClientSession& session, const int x, const int y)
+namespace {
+
+bool InFacingReach(session::ClientSession& session, const int x, const int y)
 {
-    const int px = PlayerX(session);
-    const int py = PlayerY(session);
-    const int dx = x - px;
-    const int dy = y - py;
+    const int dx = x - PlayerX(session);
+    const int dy = y - PlayerY(session);
     const int adx = std::abs(dx);
     const int ady = std::abs(dy);
     if ((dx == 0 && dy == 0) || adx > 2 || ady > 2) {
         return false;
     }
-    if ((adx == 2 || ady == 2) && !(dx == 0 || dy == 0 || adx == ady)) {
-        return false; // 2 tiles away only in a straight line or an exact diagonal
-    }
-    if (world::detail::HasWorldObjectAt_4450D0(session, x, y, 7) == 0) {
-        return false;
-    }
+    // 2 tiles away only in a straight line or an exact diagonal
+    return !((adx == 2 || ady == 2) && !(dx == 0 || dy == 0 || adx == ady));
+}
+
+// Face the target, as a click does (TurnPlayerTowardCursorTarget_46B370); returns the direction.
+std::int32_t TurnToward(session::ClientSession& session, const int x, const int y)
+{
+    const int px = PlayerX(session);
+    const int py = PlayerY(session);
     const auto direction = static_cast<std::int32_t>(
-        world::GetEightWayMapDirection_46CDF0(static_cast<float>(dx), static_cast<float>(dy)));
-    // Face the target first, as a click does (TurnPlayerTowardCursorTarget_46B370): the server talks
-    // to whatever the character faces, so without the turn it answers nothing.
+        world::GetEightWayMapDirection_46CDF0(static_cast<float>(x - px), static_cast<float>(y - py)));
     static_cast<void>(world::detail::SetPlayerFacingDirection_51A040(session, direction));
     const char turn[2] {
         std::bit_cast<char>(static_cast<std::uint8_t>(world::detail::EncodeMovementDirectionByte_46BD20(direction, 1))),
@@ -286,6 +287,32 @@ bool TalkTo(session::ClientSession& session, const int x, const int y)
     };
     static_cast<void>(world::detail::SendCurrentPlayerMovementPath_50C8D0(session, px, py, turn));
     session.WorldScene().lastCursorFacingRequestTick = platform::ReadTickCount64();
+    return direction;
+}
+
+} // namespace
+
+bool FaceTile(session::ClientSession& session, const int x, const int y)
+{
+    if (!InFacingReach(session, x, y)) {
+        return false;
+    }
+    static_cast<void>(TurnToward(session, x, y));
+    return true;
+}
+
+bool TalkTo(session::ClientSession& session, const int x, const int y)
+{
+    const int px = PlayerX(session);
+    const int py = PlayerY(session);
+    if (!InFacingReach(session, x, y)) {
+        return false;
+    }
+    if (world::detail::HasWorldObjectAt_4450D0(session, x, y, 7) == 0) {
+        return false;
+    }
+    // The server talks to whatever the character faces, so without the turn it answers nothing.
+    const std::int32_t direction = TurnToward(session, x, y);
     const auto result = session.Connection().SendPositionDirectionInteraction(px, py, direction);
     session.WorldScene().lastAdjacentInteractionTick = platform::ReadTickCount64();
     return result == network::SendResult::Queued;

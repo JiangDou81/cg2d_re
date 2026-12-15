@@ -122,6 +122,42 @@ bool ConsumeItemAttributeTargetReply(session::ClientSession& session);
 // Called at the end of every trade window update; value -1 is the window's first update.
 void OnTradeWindowUpdate(ui::WindowInstance& window, std::int32_t value);
 
+// Scripted trading (cooperative crafting, policy in luaUI/modules/coop.lua).
+// Turns toward the player on tile (x, y) (adjacent, or 2 tiles in one of the 8 directions) and
+// sends the trade request, like the trade shortcut. False if not sent (busy, 500 ms gate, range).
+bool StartTrade(session::ClientSession& session, int x, int y);
+struct TradeInfo {
+    std::string partner; // GBK
+    int own = 0;         // 0 nothing offered, 1 offered, 2 confirmed
+    int other = 0;       // same for the other side
+    int phase = 0;       // 0 item selection, 3 both offers shown
+};
+// True while the trade window is open.
+bool ReadTrade(session::ClientSession& session, TradeInfo& info);
+// Puts the bag items at `positions` (0..19) into the offer (skipping untradeable ones), sends the
+// offer and turns on auto-confirm (confirms once the other side has offered). Only before our
+// offer is sent. Returns the number of items offered, or -1 if nothing was sent.
+int OfferTrade(session::ClientSession& session, const std::vector<int>& positions);
+// Closes the trade window, which cancels the trade. False if it is not open.
+bool CancelTrade(session::ClientSession& session);
+
+// Turns the player toward tile (x, y), adjacent or 2 tiles away in a straight line or an exact
+// diagonal, and tells the server (src/tweaks/AutomationTweaks.cpp). False if out of range.
+bool FaceTile(session::ClientSession& session, int x, int y);
+
+// Local message transport between clients (src/tweaks/IpcTweaks.cpp): one non-blocking UDP
+// socket per session on 127.0.0.1. OpenIpc returns its port (opening it the first time), 0 on error.
+inline constexpr std::size_t kIpcMaxMessage = 60000;
+struct IpcMessage {
+    int port = 0;     // sender's port
+    std::string data;
+};
+int OpenIpc(session::ClientSession& session);
+unsigned long IpcProcessId() noexcept;
+bool SendIpc(session::ClientSession& session, int port, const std::string& data);
+// Appends every datagram waiting on the socket (at most 256 per call).
+void ReceiveIpc(session::ClientSession& session, std::vector<IpcMessage>& out);
+
 // Shop window quantity shortcuts (src/tweaks/ShopTweaks.cpp), buy and item exchange modes only.
 // Called at the top of the -/+ button handlers with the row's item index: right-click + sets
 // the largest accepted quantity, right-click - sets 0, Ctrl+click changes it by 10. Returns

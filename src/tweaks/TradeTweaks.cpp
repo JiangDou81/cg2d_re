@@ -4,8 +4,11 @@
 #include "cg/network/CgConnection.hpp"
 #include "cg/platform/MainLoop.hpp"
 #include "cg/session/ClientSession.hpp"
+#include "cg/text/Encoding.hpp"
 #include "../ui/WindowRuntimeInternal.hpp"
 #include "../ui/controls/CanvasControl.hpp"
+#include "../world/WorldObjectState.hpp"
+#include "../world/WorldUpdateDependencies.hpp"
 
 #include <bit>
 #include <format>
@@ -290,6 +293,81 @@ void AutoConfirm(ui::WindowInstance& window)
 }
 
 } // namespace
+
+bool StartTrade(session::ClientSession& session, const int x, const int y)
+{
+    if (ui::WindowRuntime_FindInstance(session, ui::WindowId_Trade) != nullptr) {
+        return false;
+    }
+    auto& interaction = session.UiFrame().native.interaction;
+    if (interaction.actionTick + 500u >= platform::ReadTickCount64()) {
+        return false; // RequestNearbyPlayerTrade_4704A0 would drop it silently
+    }
+    if (world::detail::HasWorldObjectAt_4450D0(session, x, y, 8) != 1 || !FaceTile(session, x, y)) {
+        return false;
+    }
+    world::RequestNearbyPlayerTrade_4704A0(session);
+    return true;
+}
+
+bool ReadTrade(session::ClientSession& session, TradeInfo& info)
+{
+    if (ui::WindowRuntime_FindInstance(session, ui::WindowId_Trade) == nullptr) {
+        return false;
+    }
+    const auto& trade = session.UiFrame().native.trade;
+    info.partner = text::ToGbk(trade.name);
+    info.own = trade.valueD2E2B0;
+    info.other = trade.valueCC4224;
+    info.phase = trade.phase;
+    return true;
+}
+
+int OfferTrade(session::ClientSession& session, const std::vector<int>& positions)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Trade);
+    if (window == nullptr || window->ownerSession != &session || CurrentMode(session) != ButtonMode::TradeAll) {
+        return -1;
+    }
+    auto& trade = session.UiFrame().native.trade;
+    auto* const occupancy = reinterpret_cast<unsigned char*>(session.UiFrame().native.inventory.slotUseCounts.data());
+    int slot = 0;
+    int offered = 0;
+    // Same checks and state changes as SelectAllItems, for the listed positions only.
+    for (const int position : positions) {
+        if (position < 0 || position >= kBagSize) {
+            continue;
+        }
+        const int itemIndex = position + kBagFirst;
+        const auto& item = session.WorldScene().playerItems[itemIndex];
+        if (item.used == 0 || (item.flags & 1u) == 0 || trade.itemMarks[itemIndex] != 0 || occupancy[itemIndex] != 0) {
+            continue;
+        }
+        while (slot < kTradeItemSlots && std::bit_cast<std::int8_t>(trade.itemSlots[slot]) >= 0) {
+            ++slot;
+        }
+        if (slot >= kTradeItemSlots) {
+            break;
+        }
+        trade.itemSlots[slot] = static_cast<std::uint8_t>(itemIndex);
+        trade.itemMarks[itemIndex] = 1;
+        occupancy[itemIndex] = static_cast<unsigned char>(occupancy[itemIndex] + 1);
+        ++offered;
+    }
+    PublishOffer(*window);
+    gAutoConfirm[&session] = true;
+    return offered;
+}
+
+bool CancelTrade(session::ClientSession& session)
+{
+    auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Trade);
+    if (window == nullptr) {
+        return false;
+    }
+    window->state |= 0x8000u; // closes it; WindowTrade_Release sends the cancel
+    return true;
+}
 
 void OnTradeWindowUpdate(ui::WindowInstance& window, const std::int32_t value)
 {
