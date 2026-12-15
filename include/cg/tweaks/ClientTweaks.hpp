@@ -122,7 +122,7 @@ bool ConsumeItemAttributeTargetReply(session::ClientSession& session);
 // Called at the end of every trade window update; value -1 is the window's first update.
 void OnTradeWindowUpdate(ui::WindowInstance& window, std::int32_t value);
 
-// Scripted trading (cooperative crafting, policy in luaUI/modules/coop.lua).
+// Scripted trading (cooperative crafting, policy in luaUI/modules/cocraft.lua).
 // Turns toward the player on tile (x, y) (adjacent, or 2 tiles in one of the 8 directions) and
 // sends the trade request, like the trade shortcut. False if not sent (busy, 500 ms gate, range).
 bool StartTrade(session::ClientSession& session, int x, int y);
