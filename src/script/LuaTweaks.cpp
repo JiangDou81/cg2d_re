@@ -629,7 +629,6 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "IpcSend");
     lua_pushcfunction(L, SafeLuaCall<TweaksIpcRecv>);
     lua_setfield(L, -2, "IpcRecv");
-    lua_newtable(L);
     lua_pushcfunction(L, SafeLuaCall<TweaksGet>);
     lua_setfield(L, -2, "Get");
     lua_pushcfunction(L, SafeLuaCall<TweaksSet>);
