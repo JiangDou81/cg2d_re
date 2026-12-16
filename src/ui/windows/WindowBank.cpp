@@ -9,6 +9,7 @@
 #include "../../world/PlayerState.hpp"
 #include "../../world/WorldMapState.hpp"
 #include "../../world/WorldUpdateDependencies.hpp"
+#include <algorithm>
 
 namespace cg::ui {
 
@@ -1844,6 +1845,63 @@ std::int32_t WindowBank_ButtonClose(WindowInstance& callbackWindow, const Elemen
     return 0;
 }
 
+// 银行宠物记录：25个基本字段 + 技能名 + 装备名。服务端版本不同字段数不同：
+// 新格式 20技能+6装备（51字段）；cg.exe 原版 0x49CFF6 为 10技能、无装备（35字段，金币在第297段）。
+struct WindowBankPetLayout {
+    std::int32_t fields;
+    std::int32_t techniques;
+    std::int32_t equipment;
+};
+constexpr std::array<WindowBankPetLayout, 3> kWindowBankPetLayouts {{
+    {25 + 20 + 6, 20, 6},
+    {25 + 10 + 6, 10, 6},
+    {25 + 10, 10, 0},
+}};
+
+// 按与 ExtractDelimitedField 相同的 GBK 规则计段（尾字节可能是'|'），末尾空段不计。
+static std::int32_t WindowBank_CountFields(const char* const text)
+{
+    std::int32_t count = 1;
+    const char* last = text;
+    for (const char* next = network::FindNextDelimitedField_52CEA0(text, '|'); next != nullptr;
+         next = network::FindNextDelimitedField_52CEA0(next, '|')) {
+        ++count;
+        last = next;
+    }
+    if (count > 1 && *last == '\0') {
+        --count;
+    }
+    return count;
+}
+
+// A包：20物品(2..121) + 5宠物 + 金币（最后一段）。按总段数反推宠物字段数。
+static WindowBankPetLayout WindowBank_DetectFullLayout(const std::int32_t fieldCount)
+{
+    for (const auto& layout : kWindowBankPetLayouts) {
+        if (fieldCount == 122 + 5 * layout.fields) {
+            return layout;
+        }
+    }
+    for (const auto& layout : kWindowBankPetLayouts) {
+        if (fieldCount >= 122 + 5 * layout.fields) {
+            return layout;
+        }
+    }
+    return kWindowBankPetLayouts.back();
+}
+
+// P包：若干组 [序号 + 宠物字段]，至多5组，各格式的组长倍数在5组内互不相同。
+static WindowBankPetLayout WindowBank_DetectPetUpdateLayout(const std::int32_t fieldCount)
+{
+    const std::int32_t recordFields = fieldCount - 1;
+    for (const auto& layout : kWindowBankPetLayouts) {
+        if (recordFields > 0 && recordFields % (1 + layout.fields) == 0) {
+            return layout;
+        }
+    }
+    return kWindowBankPetLayouts.front();
+}
+
 // SGM01：原4A84A0完整1002条；A/G/I/P及记录失败续行、金额解析后fresh组写入保，仅A返回S32 1。
 // 原函数：0x004A84A0。
 std::int32_t WindowBank_ReceiveStorageData(session::ClientSession& session, const char* const text)
@@ -1888,7 +1946,8 @@ std::int32_t WindowBank_ReceiveStorageData(session::ClientSession& session, cons
         input::UnescapeLegacyTextAndNotify_52D2F0(buffer);
         WindowItem_BuildStorageDescription(session, index, 0, buffer);
     };
-    const auto readPet = [&](WindowStoragePet* const record, const std::int32_t field) {
+    const auto readPet = [&](WindowStoragePet* const record, const std::int32_t field,
+                             const WindowBankPetLayout& layout) {
         if (network::ExtractDelimitedField_52CED0(text, '|', field, 1023, buffer) != 0) {
             return;
         }
@@ -1917,31 +1976,32 @@ std::int32_t WindowBank_ReceiveStorageData(session::ClientSession& session, cons
         for (std::int32_t value = 0; value < 12; ++value) {
             *lastFields[value] = network::ParseDelimitedInteger_52CFA0(text, '|', field + 13 + value);
         }
-        for (std::int32_t skill = 0; skill < world::kPetTechniqueSlotCount; ++skill) {
+        const std::int32_t techniques = std::min(layout.techniques, world::kPetTechniqueSlotCount);
+        for (std::int32_t skill = 0; skill < techniques; ++skill) {
             network::ExtractDelimitedField_52CED0(text, '|', field + 25 + skill, 1023, buffer);
             input::UnescapeLegacyTextAndNotify_52D2F0(buffer);
             record->techniques[skill].name = cg::text::FromGbkWide(std::strlen(buffer) > 24 ? "???" : buffer);
         }
-        for (std::size_t slot = 0; slot < record->equipmentNames.size(); ++slot) {
+        const std::size_t equipment = std::min(static_cast<std::size_t>(layout.equipment), record->equipmentNames.size());
+        for (std::size_t slot = 0; slot < equipment; ++slot) {
             network::ExtractDelimitedField_52CED0(text, '|',
-                field + 25 + world::kPetTechniqueSlotCount + static_cast<std::int32_t>(slot), 1023, buffer);
+                field + 25 + layout.techniques + static_cast<std::int32_t>(slot), 1023, buffer);
             input::UnescapeLegacyTextAndNotify_52D2F0(buffer);
             record->equipmentNames[slot] = cg::text::FromGbkWide(std::strlen(buffer) > 28 ? "???" : buffer);
         }
     };
-    // 已确认银行格式：25个基本字段、20个技能名、6个装备名。
-    constexpr std::int32_t petFieldCount = 25 + world::kPetTechniqueSlotCount + 6;
     switch (buffer[0]) {
     case 'A': {
+        const WindowBankPetLayout layout = WindowBank_DetectFullLayout(WindowBank_CountFields(text));
         storage.groups[0].items.fill({});
         for (std::int32_t index = 0; index < 20; ++index) {
             readItem(&storage.groups[0].items[index], index, 2 + index * 6, true);
         }
         storage.pets.fill({});
         for (std::int32_t index = 0; index < 5; ++index) {
-            readPet(&storage.pets[index], 122 + index * petFieldCount);
+            readPet(&storage.pets[index], 122 + index * layout.fields, layout);
         }
-        const std::int32_t amount = network::ParseDelimitedInteger_52CFA0(text, '|', 122 + 5 * petFieldCount);
+        const std::int32_t amount = network::ParseDelimitedInteger_52CFA0(text, '|', 122 + 5 * layout.fields);
         const std::int32_t side = std::bit_cast<std::int32_t>(business.valueD67618);
         storage.groups[side].amount = amount;
         return 1;
@@ -1967,15 +2027,16 @@ std::int32_t WindowBank_ReceiveStorageData(session::ClientSession& session, cons
         return 0;
     }
     case 'P': {
+        const WindowBankPetLayout layout = WindowBank_DetectPetUpdateLayout(WindowBank_CountFields(text));
         std::int32_t field = 2;
         std::int32_t index = network::ParseDelimitedInteger_52CFA0(text, '|', field);
         while (index >= 0) {
             if (index < static_cast<std::int32_t>(storage.pets.size())) {
                 auto* const record = &storage.pets[index];
                 *record = {};
-                readPet(record, field + 1);
+                readPet(record, field + 1, layout);
             }
-            field += 1 + petFieldCount;
+            field += 1 + layout.fields;
             index = network::ParseDelimitedInteger_52CFA0(text, '|', field);
         }
         return 0;
