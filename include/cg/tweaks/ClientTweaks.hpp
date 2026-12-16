@@ -136,8 +136,9 @@ struct TradeInfo {
 bool ReadTrade(session::ClientSession& session, TradeInfo& info);
 // Puts the bag items at `positions` (0..19) into the offer (skipping untradeable ones), sends the
 // offer and turns on auto-confirm (confirms once the other side has offered). Only before our
-// offer is sent. Returns the number of items offered, or -1 if nothing was sent.
-int OfferTrade(session::ClientSession& session, const std::vector<int>& positions);
+// offer is sent. `gold` > 0 offers that much gold too. Returns the number of items offered, or -1 if
+// nothing was sent.
+int OfferTrade(session::ClientSession& session, const std::vector<int>& positions, int gold = 0);
 // Closes the trade window, which cancels the trade. False if it is not open.
 bool CancelTrade(session::ClientSession& session);
 // The 允许交易 option of the status bar (player option bit 0x20): others can trade with us only when on.

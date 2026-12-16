@@ -91,6 +91,8 @@
 //   Tweaks.TradeOffer({ i, ... }) -> number of bag items (9..28) offered, or nil if not possible (only
 //                            before our offer). Sends the offer and auto-confirms once the other side
 //                            has offered. An empty table offers nothing (accepts what comes)
+//   Tweaks.TradeOfferGold({ i, ... }, gold) -> as TradeOffer, and offers `gold` gold as well (the
+//                            caller checks Player.gold; the server refuses more than the player has)
 //   Tweaks.TradeCancel()  -> true if the trade window was open (closing it cancels the trade)
 //   Tweaks.TradeAllowed([on]) -> whether others may trade with us (status bar 允许交易); with a boolean,
 //                            sets it like the button (true if it is so, or the change was sent)
@@ -564,7 +566,8 @@ static int TweaksTradeOffer(lua_State* L)
             lua_pop(L, 1);
         }
     }
-    const int offered = tweaks::OfferTrade(GetLuaConnection(L).Owner(), positions);
+    const int gold = lua_isnumber(L, 2) ? static_cast<int>(lua_tointeger(L, 2)) : 0;
+    const int offered = tweaks::OfferTrade(GetLuaConnection(L).Owner(), positions, gold);
     if (offered < 0) {
         lua_pushnil(L);
     } else {
@@ -659,6 +662,8 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "Trade");
     lua_pushcfunction(L, SafeLuaCall<TweaksTradeOffer>);
     lua_setfield(L, -2, "TradeOffer");
+    lua_pushcfunction(L, SafeLuaCall<TweaksTradeOffer>);
+    lua_setfield(L, -2, "TradeOfferGold");
     lua_pushcfunction(L, SafeLuaCall<TweaksTradeCancel>);
     lua_setfield(L, -2, "TradeCancel");
     lua_pushcfunction(L, SafeLuaCall<TweaksTradeAllowed>);
