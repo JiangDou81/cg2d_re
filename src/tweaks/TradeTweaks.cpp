@@ -324,7 +324,7 @@ bool ReadTrade(session::ClientSession& session, TradeInfo& info)
     return true;
 }
 
-int OfferTrade(session::ClientSession& session, const std::vector<int>& positions)
+int OfferTrade(session::ClientSession& session, const std::vector<int>& positions, const int gold)
 {
     auto* const window = ui::WindowRuntime_FindInstance(session, ui::WindowId_Trade);
     if (window == nullptr || window->ownerSession != &session || CurrentMode(session) != ButtonMode::TradeAll) {
@@ -355,6 +355,8 @@ int OfferTrade(session::ClientSession& session, const std::vector<int>& position
         occupancy[itemIndex] = static_cast<unsigned char>(occupancy[itemIndex] + 1);
         ++offered;
     }
+    // gold offered with the items, as the native gold input sets it before 公开 (the server checks it)
+    trade.valueD046D0 = gold > 0 ? gold : 0;
     PublishOffer(*window);
     gAutoConfirm[&session] = true;
     return offered;
