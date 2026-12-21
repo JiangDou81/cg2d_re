@@ -113,6 +113,10 @@ bool UseItemOnSelf(session::ClientSession& session, int position);
 // material boxes; an item that asks for a target opens the target window as usual.
 // Same conditions as the double-click. Returns true if sent.
 bool UseItem(session::ClientSession& session, int position);
+// Drops bag item `position` (0..19) on the ground, like dragging it out of the bag window: sends the
+// drop request (QpfE) at the player's tile; the server places it on a free tile nearby or refuses.
+// Not while the player is in an action that blocks it or during a scene transition. Returns true if sent.
+bool DropItem(session::ClientSession& session, int position);
 // Called by the item-use target reply handlers (LY text targets, nFV attribute targets); true
 // when the reply answers a UseItemOnSelf request and must be dropped (it would open a window).
 bool ConsumeItemTextTargetReply(session::ClientSession& session);

@@ -46,6 +46,9 @@
 //                            false: not usable now (battle/action) or not sent.
 //   Tweaks.UseItem(i)     -> true if sent. Uses bag item `i` (9..28) like a double-click (no
 //                            target choice; for scripted items such as 空的箱子).
+//   Tweaks.DropItem(i)    -> true if sent. Drops bag item `i` (9..28) on the ground like dragging it
+//                            out of the bag; the server puts it on a free tile nearby, or refuses
+//                            (no room): the item then stays in the bag.
 //
 // Scripted crafting runs (/batchCraft, policy in luaUI/modules/batchcraft.lua):
 //   Tweaks.CraftOpen(itemId) -> true, or nil + "norecipe" | "busy". Opens the craft window for the
@@ -282,6 +285,13 @@ static int TweaksUseItem(lua_State* L)
 {
     const int index = static_cast<int>(luaL_checkinteger(L, 1));
     lua_pushboolean(L, tweaks::UseItem(GetLuaConnection(L).Owner(), index - 9));
+    return 1;
+}
+
+static int TweaksDropItem(lua_State* L)
+{
+    const int index = static_cast<int>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, tweaks::DropItem(GetLuaConnection(L).Owner(), index - 9));
     return 1;
 }
 
@@ -700,6 +710,8 @@ void RegLuaTweaks(lua_State* L)
     lua_setfield(L, -2, "UseItemOnSelf");
     lua_pushcfunction(L, SafeLuaCall<TweaksUseItem>);
     lua_setfield(L, -2, "UseItem");
+    lua_pushcfunction(L, SafeLuaCall<TweaksDropItem>);
+    lua_setfield(L, -2, "DropItem");
     lua_pushcfunction(L, SafeLuaCall<TweaksCraftOpen>);
     lua_setfield(L, -2, "CraftOpen");
     lua_pushcfunction(L, SafeLuaCall<TweaksCraftCost>);
