@@ -4,6 +4,7 @@
 #include "cg/platform/MainLoop.hpp"
 #include "cg/session/ClientSession.hpp"
 #include "../world/PlayerState.hpp"
+#include "../world/WorldUpdateDependencies.hpp"
 
 // Use a bag item on the player without the target windows (personal-tweaks branch only).
 //
@@ -107,6 +108,26 @@ bool UseItem(session::ClientSession& session, const int position)
     const auto x = static_cast<std::int32_t>(scene.map.crypt->playerX);
     const auto y = static_cast<std::int32_t>(scene.map.crypt->playerY);
     return session.Connection().BeginItemUseRequest(x, y, kBagFirst + position, 0) == network::SendResult::Queued;
+}
+
+bool DropItem(session::ClientSession& session, const int position)
+{
+    if (position < 0 || position >= kBagSize) {
+        return false;
+    }
+    auto& scene = session.WorldScene();
+    if (scene.player == nullptr) {
+        return false;
+    }
+    // Same conditions as dropping a dragged bag item (WindowItemDrag_Handle).
+    if (scene.playerItems[kBagFirst + position].used == 0
+        || (world::ReadPlayerActionFlags(session) & 0x80u) != 0
+        || world::IsObservationSceneTransitionActive_440B50(session) != 0) {
+        return false;
+    }
+    const auto x = static_cast<std::int32_t>(scene.map.crypt->playerX);
+    const auto y = static_cast<std::int32_t>(scene.map.crypt->playerY);
+    return session.Connection().DropItemRequest(x, y, 0, kBagFirst + position) == network::SendResult::Queued;
 }
 
 bool ConsumeItemTextTargetReply(session::ClientSession& session)
